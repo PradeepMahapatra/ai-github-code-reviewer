@@ -33,7 +33,7 @@ one review -> record metrics.
 | `app/routers/webhook.py` | `POST /webhook`: verifies `X-Hub-Signature-256`, requires `X-GitHub-Event` and `X-GitHub-Delivery`, handles only `pull_request` with action `opened`/`synchronize`/`reopened`. Claims (repo, PR, head SHA) in `ReviewStore` and queues `process_review` as a `BackgroundTasks` job. Status codes: 202 queued (body: status, delivery id, review id), 200 ignored or `duplicate`, 401 bad signature, 400 bad headers/payload |
 | `app/webhook_security.py` | `is_valid_signature`: HMAC-SHA256 with `hmac.compare_digest`; fails closed when the secret is unset |
 | `app/webhook_events.py` | `parse_pull_request_event`: payload dict -> `PullRequestEvent` |
-| `app/review_job.py` | `process_review`: the background job. Skips the commit as `superseded` if the PR head moved. Runs the pipeline, posts the review (if GitHub answers 422, retries once with every finding in the body), and stores status and metrics. Never raises |
+| `app/review_job.py` | `process_review`: the background job. Skips the commit as `superseded` if the PR head moved. Runs the pipeline, posts the review (if GitHub answers 422, retries once with every finding in the body), and stores status and metrics. Never raises. `usage_metrics`: a client's calls, tokens and estimated cost (shared with the eval) |
 | `app/review_publisher.py` | `build_review`: `ReviewOutcome` -> `ReviewDraft`. Findings on a diff line become inline comments (`line` + `side: RIGHT`); the rest, plus coverage notes and the triage verdicts, go in the summary body. Escapes `@mentions`, caps the body at 60,000 chars |
 | `app/review_store.py` | `ReviewStore` (stdlib `sqlite3`, table `reviews`): `claim` (atomic upsert per repo + PR + head SHA; reclaims failed rows and rows pending over 30 min) and `finish` (status plus `ReviewMetrics`) |
 | `app/github_client.py` | `GitHubApiClient` (sync `httpx`); maps failures to `GitHubClientError` subclasses. `get_file_content` reads a file at a ref (raw media type); `create_review` posts one `COMMENT` review. Retries rate limits (`retry-after`, `x-ratelimit-reset`, else 60 s doubling; gives up on waits over 300 s with `GitHubRateLimitError`) and GET 5xx (1, 2, 4 s). A POST is never retried after a 5xx |
@@ -48,6 +48,9 @@ one review -> record metrics.
 | `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`, and for hybrid mode `CandidateVerdict`, `HybridReviewResult`: strict schemas for LLM output. `TriageDecision`, `ReviewOutcome`: pipeline result |
 | `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()`. `REVIEW_MODE`: `semgrep_only`, `llm_only` or `hybrid` (default). `DATABASE_PATH` (default `reviews.db`). `GEMINI_INPUT_USD_PER_MTOK`/`GEMINI_OUTPUT_USD_PER_MTOK`: list prices for the cost estimate |
 | `app/github_pr_reviewer.py` | CLI: `python -m app.github_pr_reviewer OWNER REPO PR_NUMBER` |
+| `evals/run.py` | Offline eval, no GitHub. Builds each case's diff with `difflib` in GitHub's patch format, runs the three modes through `run_review`, caches each (mode, case) result in `evals/cache/<mode>/<key>/` (key: ruleset hash, model, or both), scores findings against labels and writes `evals/results.md`. Gemini requests go through `BudgetTransport`: counted with retries, capped by `--max-calls`, 13 s apart. 2 failed cases in a row stop the LLM modes |
+| `evals/dataset/` | 46 cases (`cases/<id>/after/<path>`, plus `before/<path>` for modified files) and `labels.json` (expected file, line, category per case; 10 clean cases). Intentionally vulnerable code |
+| `evals/README.md` | Matching rules (same file and category, line within ±3, one to one), metric formulas, limitations |
 
 ## Storage
 
@@ -75,6 +78,17 @@ python -m pytest
 
 All tests must pass before every commit.
 
+## Run the eval
+
+```bash
+python -m evals.run                 # Semgrep on every case, then at most 18 Gemini requests
+python -m evals.run --max-calls 0   # Semgrep only
+```
+
+Finished results are cached and reused; run it once a day until nothing is pending. The cache key
+does not include the prompts, the pipeline or the cases: after changing one, delete the affected
+`evals/cache/<mode>/` folders. Do not tune prompts on this dataset and then report on it.
+
 ## Conventions (from the existing code)
 
 - Data passed between layers is a frozen Pydantic model (`ConfigDict(frozen=True)`) with `Field`
@@ -91,7 +105,8 @@ All tests must pass before every commit.
   fake `semgrep_runner`. Review-job tests run the real clients on `httpx.MockTransport`
   (GitHub and Gemini), patch `review_job.run_review` with a fake `semgrep_runner`, and use a
   `tmp_path` database. Pass `sleep=` to both clients so retries do not really wait.
-  Tests never call the real network.
+  Eval tests build a two-case dataset in `tmp_path` and call `run_eval` with a fake
+  `semgrep_runner` and a Gemini `httpx.MockTransport`. Tests never call the real network.
 - Route tests use `fastapi.testclient.TestClient` and `monkeypatch` the router's `get_settings`
   (with a `tmp_path` `database_path`) and `process_review` (records the queued jobs).
 - Type hints on every function, Python 3.12+ syntax (`str | None`, `list[...]`).
@@ -112,6 +127,8 @@ All tests must pass before every commit.
   must not need it. It runs without the service's `PYTHONPATH`/`PYTHONHOME`, which break it. It
   runs from the ruleset's directory, because Semgrep prefixes local rule ids with the ruleset's path
   relative to the cwd (`Users.<name>.….semgrep_rules.python...` instead of `python...`).
+- `evals/dataset/` is vulnerable on purpose. Exclude it from security scans of this repo (CI in S6),
+  and never use its fake secrets anywhere.
 
 ## Semgrep ruleset (pinned)
 

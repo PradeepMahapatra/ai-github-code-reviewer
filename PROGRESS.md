@@ -7,9 +7,68 @@
 - [x] S2 LLM review engine
 - [x] S3 Semgrep hybrid
 - [x] S4 GitHub posting + async + caching
-- [ ] S5 eval harness
+- [x] S5 eval harness (llm_only and hybrid results still pending: Gemini answered 503)
 - [ ] S6 Docker + CI
 - [ ] S7 AWS deploy + README
+
+## S5 log (2026-12-07)
+
+Tests: 135 passed (126 + 9 new). The tests mock Semgrep and Gemini; the eval run below used real
+Semgrep and the real Gemini API.
+
+Done:
+- `evals/dataset/`: 46 small Python pull requests written for this project (with Claude Code), not
+  taken from real ones.
+  - 36 cases have seeded issues, with 37 labels: 18 SECURITY, 15 BUG and 4 PERFORMANCE.
+  - 10 cases are clean near twins of seeded ones.
+  - 26 files are new and 20 are modified (before/after pairs).
+  - A test checks that titles and code carry no hint words and that each label is on an added line.
+- `evals/run.py`, run with `python -m evals.run [--max-calls 18]`:
+  - It builds GitHub-format patches with `difflib` and runs the service's own `run_review` in each
+    mode.
+  - It caches each (mode, case) result in `evals/cache/<mode>/<key>/`. The key is the ruleset hash,
+    the model, or both. Runs resume across days and never repeat a finished call.
+  - `BudgetTransport` counts every Gemini request against `--max-calls`, retries included, and
+    spaces requests 13 s apart. The LLM modes stop after 2 failed cases in a row.
+  - Matching: same file, same category, line within ±3, one to one. Precision, recall and F1 are
+    micro-averaged. Also reported: clean diffs flagged, average cost and average latency.
+  - `results.md` has two tables. One covers only the cases every mode finished (the fair
+    comparison). The other covers each mode on every case it finished, with pending counts.
+- `evals/README.md` explains the matching rules and formulas in plain words, with a worked example
+  and the limitations.
+- `review_job._usage` is now the public `usage_metrics`, so the eval estimates cost with the
+  service's formula.
+
+Results of the one run, with the prompts unchanged:
+
+| Mode | Cases | TP | FP | FN | Precision | Recall | F1 | Clean diffs flagged | Avg latency |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| semgrep_only | 46 of 46 | 11 | 0 | 26 | 1.00 | 0.30 | 0.46 | 0 of 10 | 9.2 s |
+| llm_only | 0 of 46 | | | | | | | | |
+| hybrid | 0 of 46 | | | | | | | | |
+
+- Semgrep found 11 of the 18 security issues and none of the 15 bugs or 4 performance issues. It
+  reported nothing else: no false positive, and no clean case flagged.
+- Its misses: an API key and a database password that match no provider pattern, `os.system` with
+  a filename, path traversal, `random` for reset codes, a route without login, and an open
+  redirect.
+- Its latency is mostly Semgrep's start-up with 1073 rules: 8.8 to 10.8 s per case.
+- The LLM modes have no results. The run's 4 Gemini requests all got 503 ("high demand"), so the
+  breaker stopped after 2 cases with 14 requests unused. All 20 real requests to `gemini-3.8-flash`
+  today got 503.
+
+To continue: run `python -m evals.run` once a day. The LLM modes need about 92 requests (46 cases ×
+2 modes, 1 request each), so about 6 days at 18 a day once Gemini answers.
+
+Notes for next sessions:
+- S6: CI security scans (Semgrep, CodeQL) must exclude `evals/dataset/`, which is vulnerable on
+  purpose. The eval needs the ruleset and a Gemini key, so it is not a CI step; the tests cover the
+  harness.
+- If `gemini-3.8-flash` keeps answering 503 for days, set `GEMINI_MODEL` to another model. The
+  cache is keyed by model, so results of two models never mix.
+- `results.md` has no per-category recall and no per-case table. The cache files hold the data
+  for both.
+- Not used: the S4 `outcome_json` of real reviews, because no real review has been posted yet.
 
 ## S4 log (2026-12-07)
 

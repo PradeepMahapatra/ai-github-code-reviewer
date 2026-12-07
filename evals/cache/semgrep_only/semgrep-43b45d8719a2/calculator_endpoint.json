@@ -1,0 +1,27 @@
+{
+  "case": "calculator_endpoint",
+  "mode": "semgrep_only",
+  "key": "semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T15:36:56+00:00",
+  "latency_ms": 9124,
+  "llm_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.0,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/calculator.py",
+        "line": 9,
+        "problem": "Detected user data flowing into eval. This is code injection and should be avoided.",
+        "recommendation": "See Semgrep rule python.flask.security.injection.user-eval.eval-injection.",
+        "confidence": 0.6
+      }
+    ],
+    "triage": []
+  }
+}

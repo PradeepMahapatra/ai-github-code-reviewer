@@ -67,14 +67,14 @@ def process_review(event: PullRequestEvent, review_id: int, settings: Settings) 
         store.finish(
             review_id,
             "failed",
-            ReviewMetrics(latency_ms=_ms(started), error=error, **_usage(llm, settings)),
+            ReviewMetrics(latency_ms=_ms(started), error=error, **usage_metrics(llm, settings)),
         )
         return
 
     hybrid = settings.review_mode == "hybrid"
     metrics = ReviewMetrics(
         latency_ms=_ms(started),
-        **_usage(llm, settings),
+        **usage_metrics(llm, settings),
         findings=len(outcome.findings),
         inline_comments=len(draft.comments),
         summary_findings=draft.summary_findings,
@@ -97,7 +97,8 @@ def process_review(event: PullRequestEvent, review_id: int, settings: Settings) 
     )
 
 
-def _usage(llm: GeminiClient | None, settings: Settings) -> dict[str, int | float]:
+def usage_metrics(llm: GeminiClient | None, settings: Settings) -> dict[str, int | float]:
+    """Calls, tokens and estimated cost of the client's calls so far (also used by evals/run.py)."""
     usage = llm.usage if llm else TokenUsage()
     cost = (
         usage.input_tokens * settings.gemini_input_usd_per_mtok

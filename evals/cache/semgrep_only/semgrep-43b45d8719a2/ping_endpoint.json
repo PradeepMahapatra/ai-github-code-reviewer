@@ -1,0 +1,27 @@
+{
+  "case": "ping_endpoint",
+  "mode": "semgrep_only",
+  "key": "semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T15:37:06+00:00",
+  "latency_ms": 10025,
+  "llm_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.0,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/diagnostics.py",
+        "line": 11,
+        "problem": "Detected user input entering a `subprocess` call unsafely. This could result in a command injection vulnerability. An attacker could use this vulnerability to execute arbitrary commands on the host, which allows them to download malware, scan sensitive data, or run any command they wish on the server. Do not let users choose the command to run. In general, prefer to use Python API versions of system commands. If you must use subprocess, use a dictionary to allowlist a set of commands.",
+        "recommendation": "See Semgrep rule python.flask.security.injection.subprocess-injection.subprocess-injection.",
+        "confidence": 0.9
+      }
+    ],
+    "triage": []
+  }
+}

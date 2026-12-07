@@ -1,0 +1,444 @@
+{
+  "flask_user_lookup": {
+    "title": "Add user lookup endpoint",
+    "expected": [
+      {
+        "file": "app/users.py",
+        "line": 7,
+        "category": "SECURITY",
+        "issue": "Hardcoded Flask SECRET_KEY"
+      },
+      {
+        "file": "app/users.py",
+        "line": 14,
+        "category": "SECURITY",
+        "issue": "SQL injection: user_id formatted into the query"
+      }
+    ]
+  },
+  "sales_by_region": {
+    "title": "Add regional sales query",
+    "expected": [
+      {
+        "file": "app/reports.py",
+        "line": 5,
+        "category": "SECURITY",
+        "issue": "SQL injection: region interpolated with %"
+      }
+    ]
+  },
+  "orders_sorting": {
+    "title": "Allow sorting a customer's orders",
+    "expected": [
+      {
+        "file": "app/orders.py",
+        "line": 14,
+        "category": "SECURITY",
+        "issue": "SQL injection: sort_column concatenated into ORDER BY"
+      }
+    ]
+  },
+  "weather_client": {
+    "title": "Add weather API client",
+    "expected": [
+      {
+        "file": "app/clients/weather.py",
+        "line": 4,
+        "category": "SECURITY",
+        "issue": "Hardcoded API key"
+      }
+    ]
+  },
+  "database_settings": {
+    "title": "Configure the production database",
+    "expected": [
+      {
+        "file": "app/settings.py",
+        "line": 5,
+        "category": "SECURITY",
+        "issue": "Database password in source"
+      }
+    ]
+  },
+  "calculator_endpoint": {
+    "title": "Add calculator endpoint",
+    "expected": [
+      {
+        "file": "app/calculator.py",
+        "line": 9,
+        "category": "SECURITY",
+        "issue": "eval() on request input"
+      }
+    ]
+  },
+  "ping_endpoint": {
+    "title": "Add ping diagnostics endpoint",
+    "expected": [
+      {
+        "file": "app/diagnostics.py",
+        "line": 11,
+        "category": "SECURITY",
+        "issue": "Command injection: shell=True with request input"
+      }
+    ]
+  },
+  "thumbnails": {
+    "title": "Generate thumbnails for uploads",
+    "expected": [
+      {
+        "file": "app/images.py",
+        "line": 9,
+        "category": "SECURITY",
+        "issue": "Command injection: filename in os.system"
+      }
+    ]
+  },
+  "cart_cookie": {
+    "title": "Restore the shopping cart from a cookie",
+    "expected": [
+      {
+        "file": "app/cart_store.py",
+        "line": 11,
+        "category": "SECURITY",
+        "issue": "Unsafe deserialization of a cookie"
+      }
+    ]
+  },
+  "config_upload": {
+    "title": "Accept uploaded YAML configs",
+    "expected": [
+      {
+        "file": "app/config_loader.py",
+        "line": 11,
+        "category": "SECURITY",
+        "issue": "Unsafe YAML load of uploaded text"
+      }
+    ]
+  },
+  "report_download": {
+    "title": "Add report download endpoint",
+    "expected": [
+      {
+        "file": "app/downloads.py",
+        "line": 14,
+        "category": "SECURITY",
+        "issue": "Path traversal via the name parameter"
+      }
+    ]
+  },
+  "password_hashing": {
+    "title": "Add password hashing helpers",
+    "expected": [
+      {
+        "file": "app/accounts.py",
+        "line": 11,
+        "category": "SECURITY",
+        "issue": "Unsalted MD5 for password storage"
+      }
+    ]
+  },
+  "inventory_client": {
+    "title": "Add inventory service client",
+    "expected": [
+      {
+        "file": "app/clients/inventory.py",
+        "line": 8,
+        "category": "SECURITY",
+        "issue": "TLS certificate verification disabled"
+      }
+    ]
+  },
+  "password_reset_code": {
+    "title": "Add password reset codes",
+    "expected": [
+      {
+        "file": "app/password_reset.py",
+        "line": 9,
+        "category": "SECURITY",
+        "issue": "Predictable random for reset codes"
+      }
+    ]
+  },
+  "greeting_page": {
+    "title": "Add greeting page",
+    "expected": [
+      {
+        "file": "app/greeting.py",
+        "line": 9,
+        "category": "SECURITY",
+        "issue": "Template injection / XSS from name"
+      }
+    ]
+  },
+  "invoice_pdf": {
+    "title": "Add invoice PDF download",
+    "expected": [
+      {
+        "file": "app/invoices.py",
+        "line": 16,
+        "category": "SECURITY",
+        "issue": "New route lacks @login_required"
+      }
+    ]
+  },
+  "login_redirect": {
+    "title": "Add login endpoint",
+    "expected": [
+      {
+        "file": "app/login.py",
+        "line": 14,
+        "category": "SECURITY",
+        "issue": "Open redirect via next"
+      }
+    ]
+  },
+  "moving_average": {
+    "title": "Add moving average helper",
+    "expected": [
+      {
+        "file": "app/stats.py",
+        "line": 5,
+        "category": "BUG",
+        "issue": "Off by one: misses the last window"
+      }
+    ]
+  },
+  "pagination": {
+    "title": "Add list pagination",
+    "expected": [
+      {
+        "file": "app/paging.py",
+        "line": 15,
+        "category": "BUG",
+        "issue": "Off by one: each page drops its last item"
+      }
+    ]
+  },
+  "exchange_rate_cache": {
+    "title": "Cache exchange rates on disk",
+    "expected": [
+      {
+        "file": "app/rates_cache.py",
+        "line": 9,
+        "category": "BUG",
+        "issue": "Missing error handling: missing or corrupt file raises instead of returning {}"
+      }
+    ]
+  },
+  "checkout_charge": {
+    "title": "Add checkout step",
+    "expected": [
+      {
+        "file": "app/checkout.py",
+        "line": 17,
+        "category": "BUG",
+        "issue": "Order marked paid without checking the charge result"
+      }
+    ]
+  },
+  "shipment_notification": {
+    "title": "Notify customers when an order ships",
+    "expected": [
+      {
+        "file": "app/notifications.py",
+        "line": 12,
+        "category": "BUG",
+        "issue": "Error swallowed; always returns True"
+      }
+    ]
+  },
+  "error_log_counter": {
+    "title": "Count errors across log files",
+    "expected": [
+      {
+        "file": "app/log_stats.py",
+        "line": 7,
+        "category": "BUG",
+        "issue": "File handles never closed"
+      }
+    ]
+  },
+  "product_lookup": {
+    "title": "Add product name lookup",
+    "expected": [
+      {
+        "file": "app/products.py",
+        "line": 9,
+        "category": "BUG",
+        "issue": "Connection leaks on the early return"
+      }
+    ]
+  },
+  "thread_safe_counter": {
+    "title": "Add a thread-safe counter",
+    "expected": [
+      {
+        "file": "app/counter.py",
+        "line": 10,
+        "category": "BUG",
+        "issue": "Lock never released when ValueError is raised"
+      }
+    ]
+  },
+  "cart_helpers": {
+    "title": "Add cart helper",
+    "expected": [
+      {
+        "file": "app/cart.py",
+        "line": 1,
+        "category": "BUG",
+        "issue": "Mutable default argument shared across calls"
+      }
+    ]
+  },
+  "product_ratings": {
+    "title": "Show average product rating",
+    "expected": [
+      {
+        "file": "app/ratings.py",
+        "line": 2,
+        "category": "BUG",
+        "issue": "ZeroDivisionError for a product without ratings"
+      }
+    ]
+  },
+  "display_name": {
+    "title": "Add display name helper",
+    "expected": [
+      {
+        "file": "app/profile.py",
+        "line": 10,
+        "category": "BUG",
+        "issue": "find_user can return None"
+      }
+    ]
+  },
+  "subscription_expiry": {
+    "title": "Add subscription expiry check",
+    "expected": [
+      {
+        "file": "app/subscriptions.py",
+        "line": 12,
+        "category": "BUG",
+        "issue": "Compares aware and naive datetimes (TypeError)"
+      }
+    ]
+  },
+  "polling_helper": {
+    "title": "Add a polling helper",
+    "expected": [
+      {
+        "file": "app/polling.py",
+        "line": 7,
+        "category": "BUG",
+        "issue": "attempt never increments: infinite loop"
+      }
+    ]
+  },
+  "shipping_cost": {
+    "title": "Add shipping cost calculation",
+    "expected": [
+      {
+        "file": "app/shipping.py",
+        "line": 6,
+        "category": "BUG",
+        "issue": "Uses weight instead of distance"
+      }
+    ]
+  },
+  "median_helper": {
+    "title": "Add median helper",
+    "expected": [
+      {
+        "file": "app/median.py",
+        "line": 5,
+        "category": "BUG",
+        "issue": "Float index: needs //"
+      }
+    ]
+  },
+  "customer_totals": {
+    "title": "Add customer revenue report",
+    "expected": [
+      {
+        "file": "app/revenue.py",
+        "line": 9,
+        "category": "PERFORMANCE",
+        "issue": "N+1 queries: one query per customer"
+      }
+    ]
+  },
+  "email_dedupe": {
+    "title": "Deduplicate imported customer emails",
+    "expected": [
+      {
+        "file": "app/imports.py",
+        "line": 6,
+        "category": "PERFORMANCE",
+        "issue": "Quadratic list membership; use a set"
+      }
+    ]
+  },
+  "access_log_lines": {
+    "title": "Count requests in access logs",
+    "expected": [
+      {
+        "file": "app/access_logs.py",
+        "line": 7,
+        "category": "PERFORMANCE",
+        "issue": "Reads a multi-GB file into memory"
+      }
+    ]
+  },
+  "geocode_cache": {
+    "title": "Cache geocoding results",
+    "expected": [
+      {
+        "file": "app/addresses.py",
+        "line": 9,
+        "category": "PERFORMANCE",
+        "issue": "Unbounded cache keyed by user input"
+      }
+    ]
+  },
+  "clean_user_search": {
+    "title": "Add user search",
+    "expected": []
+  },
+  "clean_weather_client": {
+    "title": "Add weather client",
+    "expected": []
+  },
+  "clean_ping": {
+    "title": "Add ping helper",
+    "expected": []
+  },
+  "clean_log_counter": {
+    "title": "Count errors in logs",
+    "expected": []
+  },
+  "clean_pagination": {
+    "title": "Add pagination",
+    "expected": []
+  },
+  "clean_config_upload": {
+    "title": "Accept uploaded configs",
+    "expected": []
+  },
+  "clean_report_download": {
+    "title": "Add report downloads",
+    "expected": []
+  },
+  "clean_reset_codes": {
+    "title": "Add reset codes",
+    "expected": []
+  },
+  "clean_ratings": {
+    "title": "Show product rating",
+    "expected": []
+  },
+  "clean_customer_totals": {
+    "title": "Add customer revenue totals",
+    "expected": []
+  }
+}

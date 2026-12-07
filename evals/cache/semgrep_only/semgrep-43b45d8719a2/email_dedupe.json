@@ -1,0 +1,17 @@
+{
+  "case": "email_dedupe",
+  "mode": "semgrep_only",
+  "key": "semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T15:41:14+00:00",
+  "latency_ms": 8916,
+  "llm_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.0,
+  "error": null,
+  "outcome": {
+    "findings": [],
+    "triage": []
+  }
+}

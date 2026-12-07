@@ -1,0 +1,27 @@
+{
+  "case": "greeting_page",
+  "mode": "semgrep_only",
+  "key": "semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T15:38:23+00:00",
+  "latency_ms": 9373,
+  "llm_calls": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.0,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "MEDIUM",
+        "category": "SECURITY",
+        "file": "app/greeting.py",
+        "line": 9,
+        "problem": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`django.shortcuts.render`) which will safely render HTML instead.",
+        "recommendation": "See Semgrep rule python.django.security.injection.raw-html-format.raw-html-format.",
+        "confidence": 0.6
+      }
+    ],
+    "triage": []
+  }
+}
