@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterator
 
 from app.review_models import PullRequestReviewInput
 from pydantic import BaseModel, ConfigDict, Field
@@ -111,17 +112,21 @@ def process_pull_request_diff(
 
 def added_line_numbers(patch: str) -> set[int]:
     """New-file line numbers of the lines a unified-diff patch adds."""
-    added: set[int] = set()
+    return {number for number, marker in _new_file_lines(patch) if marker == "+"}
+
+
+def commentable_lines(patch: str) -> set[int]:
+    """New-file line numbers a review comment can anchor to: added and context lines."""
+    return {number for number, _ in _new_file_lines(patch)}
+
+
+def _new_file_lines(patch: str) -> Iterator[tuple[int, str]]:
+    """Yield (new-file line number, first character) for each added or context line."""
     new_line: int | None = None
     for line in patch.splitlines():
         header = HUNK_HEADER.match(line)
         if header:
             new_line = int(header.group(1))
-        elif new_line is None or line.startswith(("-", "\\")):
-            continue
-        elif line.startswith("+"):
-            added.add(new_line)
+        elif new_line is not None and not line.startswith(("-", "\\")):
+            yield new_line, line[:1]
             new_line += 1
-        else:
-            new_line += 1
-    return added

@@ -2,12 +2,13 @@ import json
 import logging
 from json import JSONDecodeError
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
 from app.config import get_settings
-from app.github_client import GitHubApiClient, GitHubClientError
-from app.review_service import retrieve_pull_request_review_input
+from app.review_job import process_review
+from app.review_store import ReviewStore
 from app.webhook_events import parse_pull_request_event
 from app.webhook_security import is_valid_signature
 
@@ -16,7 +17,9 @@ logger = logging.getLogger(__name__)
 
 
 @router.post("/webhook")
-async def receive_webhook(request: Request) -> dict[str, object]:
+async def receive_webhook(
+    request: Request, response: Response, background_tasks: BackgroundTasks
+) -> dict[str, object]:
     payload = await request.body()
     settings = get_settings()
     if not is_valid_signature(
@@ -73,30 +76,28 @@ async def receive_webhook(request: Request) -> dict[str, object]:
         pull_request_event.repository_name,
         pull_request_event.pull_request_number,
     )
-    try:
-        token = settings.github_token.get_secret_value() if settings.github_token else None
-        with GitHubApiClient(token=token) as client:
-            review_input = retrieve_pull_request_review_input(
-                pull_request_event,
-                client,
-            )
-    except GitHubClientError as exc:
-        logger.warning(
-            "Unable to retrieve Pull Request data for %s/%s#%s: %s",
-            pull_request_event.repository_owner,
-            pull_request_event.repository_name,
-            pull_request_event.pull_request_number,
-            type(exc).__name__,
-        )
-        raise HTTPException(
-            status_code=502,
-            detail="Unable to retrieve Pull Request data",
-        ) from exc
 
-    return {
-        "status": "accepted",
-        "message": "Pull Request event accepted for processing",
-        "event": event_type,
-        "delivery_id": delivery_id,
-        "pull_request": review_input.model_dump(),
-    }
+    def claim() -> int | None:
+        return ReviewStore(settings.database_path).claim(
+            f"{pull_request_event.repository_owner}/{pull_request_event.repository_name}",
+            pull_request_event.pull_request_number,
+            pull_request_event.head_commit_sha,
+            delivery_id,
+            settings.review_mode,
+        )
+
+    # The cache key is the commit: a redelivery, or a reopen without new commits, is not reviewed.
+    review_id = await run_in_threadpool(claim)
+    if review_id is None:
+        return {
+            "status": "duplicate",
+            "delivery_id": delivery_id,
+            "reason": "commit already reviewed or in progress",
+        }
+
+    # GitHub waits about 10 s for a response; the review takes longer, so it runs after it.
+    # shortcut: in-process BackgroundTasks are lost on restart (a redelivery can reclaim the
+    # commit after 30 min); move to a queue such as SQS if reviews must survive deploys.
+    background_tasks.add_task(process_review, pull_request_event, review_id, settings)
+    response.status_code = 202
+    return {"status": "accepted", "delivery_id": delivery_id, "review_id": review_id}

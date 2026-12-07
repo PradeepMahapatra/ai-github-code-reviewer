@@ -6,10 +6,71 @@
       review schemas, CLAUDE.md, this file
 - [x] S2 LLM review engine
 - [x] S3 Semgrep hybrid
-- [ ] S4 GitHub posting + async + caching
+- [x] S4 GitHub posting + async + caching
 - [ ] S5 eval harness
 - [ ] S6 Docker + CI
 - [ ] S7 AWS deploy + README
+
+## S4 log (2026-12-07)
+
+Tests: 126 passed (was 99). GitHub and Gemini are mocked with `httpx.MockTransport`. The real
+server was also smoke-tested with a signed webhook and no GitHub token: it returned 202 in 55 ms,
+then the job failed cleanly and recorded `MissingGitHubTokenError`. A redelivery claimed the commit
+again.
+
+Done:
+- Posting: one `COMMENT` review per commit, with `commit_id` = the reviewed head SHA.
+  - A finding becomes an inline comment when its line is an added or context line in its file's
+    patch (`commentable_lines`). The comment uses `line` + `side: RIGHT`, so GitHub places it; no
+    `position` counting through hunk headers and `\ No newline` markers.
+  - Every other finding goes in the summary body: line between hunks, file not in the PR, no line.
+  - The body also holds coverage notes (file cap, diff cut, files without a patch) and the hybrid
+    triage verdicts with reasons, in a `<details>` block.
+  - If GitHub still answers 422, the job posts once more with every finding in the body.
+  - `@mentions` in model output are neutralized, so they don't notify anyone.
+- Async: the webhook verifies, parses, claims the commit, queues `process_review` with
+  `BackgroundTasks` and returns 202 with only ids. It no longer echoes patches into GitHub's
+  delivery log. The job re-fetches the PR and marks the commit `superseded` if the head moved.
+- Cache: the `reviews` table is unique on (repository, PR, head SHA). A redelivery, or a reopen with
+  no new commits, gets 200 `duplicate`. A failed review, or one pending for over 30 min (its worker
+  died), is claimed again.
+- Metrics, stored per review in SQLite:
+  - latency, LLM calls, and input/output/thinking tokens;
+  - the estimated cost at paid list price, with thinking billed as output;
+  - findings, inline comments, summary-only findings, and Semgrep candidates and rejections;
+  - the GitHub review id, the error, and the outcome JSON.
+- Why SQLite and not Postgres: it is in the standard library, needs no server, and the claim is one
+  atomic upsert. This is one process. Move to Postgres when several instances run (S7).
+- Rate limits:
+  - A GitHub 403/429 rate limit waits for `retry-after`, else `x-ratelimit-reset`, else 60 s
+    doubling. A wait over 300 s raises `GitHubRateLimitError`.
+  - A GET 5xx retries after 1, 2 and 4 s.
+  - A POST is never retried after a 5xx, because it may have been applied.
+  - Network errors are not retried; a redelivery retries the whole review.
+- `get_changed_files` no longer re-checks the repository: one GitHub call fewer per review.
+- `app/main.py` enables INFO logs for `app.*`, so uvicorn shows the job's result lines.
+
+Decided: when Gemini fails (for example 503 after its retries), the review fails and nothing is
+posted. The row says why, and a redelivery or the next push retries. No Semgrep-only fallback is
+posted.
+
+Gemini is still not verified live. Today 16 real requests to `gemini-3.8-flash` all got 503 ("high
+demand"). One was a plain prompt with no schema, so the cause is the model's capacity, not our
+request format.
+
+This closes these S1 notes: DiffProcessor wired in, blocking calls off the event loop, no patch
+echo, deduplication, and rate limits told apart. Still open from S1: `get_pull_request` still
+checks the repository (one extra call, for the clear `RepositoryNotFoundError`). Also open: the
+CLI's `GITHUB_TOKEN` fallback, and files without a patch still take one of the 50 file slots.
+
+Notes for next sessions:
+- S5: `outcome_json` keeps the findings and triage of every real review, usable as eval data.
+- S6/S7: `reviews.db` must sit on storage that survives redeploys. A task lost on restart is only
+  reclaimed by a redelivery after 30 min. For several instances, use Postgres and a queue (e.g. SQS).
+- The review is posted as the token's owner. With a personal token on your own PR, it appears as
+  your own comment review.
+- Price defaults are 2026 list prices. Set `GEMINI_*_USD_PER_MTOK` to 1.50 / 7.50 on 2027-01-01.
+- The merge tie-break note from the verification pass is still open.
 
 ## Verified against real tools (2026-12-07, before S4)
 

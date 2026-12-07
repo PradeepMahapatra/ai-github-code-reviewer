@@ -90,6 +90,19 @@ def test_successful_call_sends_structured_request_and_logs_tokens(caplog) -> Non
     assert "test-gemini-key" not in caplog.text
 
 
+def test_usage_totals_add_up_over_calls() -> None:
+    client, _ = make_client([ok_response(), ok_response()])
+
+    with client:
+        for _ in range(2):
+            client.generate("system", [{"role": "user", "parts": [{"text": "diff"}]}], SCHEMA)
+
+    usage = client.usage
+    assert (usage.calls, usage.input_tokens, usage.output_tokens, usage.thinking_tokens) == (
+        2, 240, 30, 80,
+    )  # fmt: skip
+
+
 def test_rate_limit_retries_with_retry_after_then_succeeds() -> None:
     sleeps: list[float] = []
     client, requests = make_client(

@@ -1,7 +1,8 @@
 # AI GitHub Code Reviewer
 
-FastAPI service that receives GitHub `pull_request` webhooks, verifies them, fetches the PR and its
-changed files from the GitHub REST API, and bounds the diff for review.
+FastAPI service that receives GitHub `pull_request` webhooks, verifies them, and reviews the PR in
+the background: it fetches the changed files, runs Semgrep and/or Gemini, posts one PR review with
+inline comments, and records each review's metrics in SQLite.
 
 Final goal: a hybrid reviewer. Semgrep finds candidate issues, an LLM filters false positives and
 adds its own findings, results are posted as PR review comments, and an eval harness compares
@@ -21,27 +22,48 @@ Google Gemini API, free tier (no billing). Settings: `GEMINI_API_KEY` (`SecretSt
 
 ## Architecture
 
-Request flow: `POST /webhook` -> signature check -> event filter -> parse -> GitHub fetch -> response.
+Request flow: `POST /webhook` -> signature check -> event filter -> parse -> claim the commit in
+SQLite -> 202. Then, in a background task: GitHub fetch -> diff limits -> review pipeline -> post
+one review -> record metrics.
 
 | File | Role |
 |------|------|
-| `app/main.py` | FastAPI app; includes the health and webhook routers |
+| `app/main.py` | FastAPI app; includes the health and webhook routers; sets up INFO logging for `app.*` |
 | `app/routers/health.py` | `GET /health` |
-| `app/routers/webhook.py` | `POST /webhook`: verifies `X-Hub-Signature-256`, requires `X-GitHub-Event` and `X-GitHub-Delivery`, handles only `pull_request` with action `opened`/`synchronize`/`reopened`, fetches PR data. Status codes: 401 bad signature, 400 bad headers/payload, 502 GitHub failure |
+| `app/routers/webhook.py` | `POST /webhook`: verifies `X-Hub-Signature-256`, requires `X-GitHub-Event` and `X-GitHub-Delivery`, handles only `pull_request` with action `opened`/`synchronize`/`reopened`. Claims (repo, PR, head SHA) in `ReviewStore` and queues `process_review` as a `BackgroundTasks` job. Status codes: 202 queued (body: status, delivery id, review id), 200 ignored or `duplicate`, 401 bad signature, 400 bad headers/payload |
 | `app/webhook_security.py` | `is_valid_signature`: HMAC-SHA256 with `hmac.compare_digest`; fails closed when the secret is unset |
 | `app/webhook_events.py` | `parse_pull_request_event`: payload dict -> `PullRequestEvent` |
-| `app/github_client.py` | `GitHubApiClient` (sync `httpx`); maps failures to `GitHubClientError` subclasses. `get_file_content` reads a file at a ref (raw media type) |
+| `app/review_job.py` | `process_review`: the background job. Skips the commit as `superseded` if the PR head moved. Runs the pipeline, posts the review (if GitHub answers 422, retries once with every finding in the body), and stores status and metrics. Never raises |
+| `app/review_publisher.py` | `build_review`: `ReviewOutcome` -> `ReviewDraft`. Findings on a diff line become inline comments (`line` + `side: RIGHT`); the rest, plus coverage notes and the triage verdicts, go in the summary body. Escapes `@mentions`, caps the body at 60,000 chars |
+| `app/review_store.py` | `ReviewStore` (stdlib `sqlite3`, table `reviews`): `claim` (atomic upsert per repo + PR + head SHA; reclaims failed rows and rows pending over 30 min) and `finish` (status plus `ReviewMetrics`) |
+| `app/github_client.py` | `GitHubApiClient` (sync `httpx`); maps failures to `GitHubClientError` subclasses. `get_file_content` reads a file at a ref (raw media type); `create_review` posts one `COMMENT` review. Retries rate limits (`retry-after`, `x-ratelimit-reset`, else 60 s doubling; gives up on waits over 300 s with `GitHubRateLimitError`) and GET 5xx (1, 2, 4 s). A POST is never retried after a 5xx |
 | `app/review_service.py` | `retrieve_pull_request_review_input`: event + client -> `PullRequestReviewInput` |
 | `app/review_models.py` | `ChangedFileReviewInput`, `PullRequestReviewInput` |
-| `app/diff_processor.py` | `process_pull_request_diff`: caps files (50) and total patch chars (100,000), sets truncation flags. `added_line_numbers(patch)`: new-file line numbers of added lines. Not yet called by the webhook |
-| `app/llm_client.py` | `GeminiClient` (sync `httpx`, REST `generateContent`, structured JSON output). Retries 429/500/503 with backoff (honors `Retry-After`), logs tokens per call, maps failures to `LLMClientError` subclasses |
-| `app/llm_review.py` | `review_processed_diff`: packs whole files into chunks (30,000 patch chars), one Gemini call per chunk, validates into `ReviewResult`, retries once with the validation errors, else `LLMReviewError`. Not yet called by the webhook |
+| `app/diff_processor.py` | `process_pull_request_diff`: caps files (50) and total patch chars (100,000), sets truncation flags. `added_line_numbers(patch)`: new-file line numbers of added lines; `commentable_lines(patch)`: added plus context lines, where a review comment can go |
+| `app/llm_client.py` | `GeminiClient` (sync `httpx`, REST `generateContent`, structured JSON output). Retries 429/500/503 with backoff (honors `Retry-After`), logs tokens per call and sums them in `usage` (`TokenUsage`), maps failures to `LLMClientError` subclasses |
+| `app/llm_review.py` | `review_processed_diff`: packs whole files into chunks (30,000 patch chars), one Gemini call per chunk, validates into `ReviewResult`, retries once with the validation errors, else `LLMReviewError` |
 | `app/semgrep_runner.py` | `run_semgrep`: writes files to a temp dir, runs `semgrep scan --config semgrep_rules/default.yml --json --metrics=off`, maps results to `SemgrepCandidate` (a `Finding` plus rule id and numbered code context). Raises `SemgrepError` |
-| `app/review_pipeline.py` | `run_review(diff, mode, ...) -> ReviewOutcome` (findings plus hybrid `triage` verdicts and reasons): `semgrep_only`, `llm_only` or `hybrid`, then `merge_findings` (same file + category, lines within 3; higher confidence wins). Semgrep matches are kept only if they touch an added line. Not yet called by the webhook |
+| `app/review_pipeline.py` | `run_review(diff, mode, ...) -> ReviewOutcome` (findings plus hybrid `triage` verdicts and reasons): `semgrep_only`, `llm_only` or `hybrid`, then `merge_findings` (same file + category, lines within 3; higher confidence wins). Semgrep matches are kept only if they touch an added line |
 | `app/prompts/*.md` | Prompt text: `review_system.md` (system instruction), `hybrid_triage.md` (appended in hybrid mode), `fix_invalid_output.md` (`{errors}` placeholder). Edit these to change the prompt |
 | `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`, and for hybrid mode `CandidateVerdict`, `HybridReviewResult`: strict schemas for LLM output. `TriageDecision`, `ReviewOutcome`: pipeline result |
-| `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()`. `REVIEW_MODE`: `semgrep_only`, `llm_only` or `hybrid` (default) |
+| `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()`. `REVIEW_MODE`: `semgrep_only`, `llm_only` or `hybrid` (default). `DATABASE_PATH` (default `reviews.db`). `GEMINI_INPUT_USD_PER_MTOK`/`GEMINI_OUTPUT_USD_PER_MTOK`: list prices for the cost estimate |
 | `app/github_pr_reviewer.py` | CLI: `python -m app.github_pr_reviewer OWNER REPO PR_NUMBER` |
+
+## Storage
+
+SQLite through the standard library's `sqlite3`: no new dependency and no database server. It suits
+one service process, and the claim is a single atomic `INSERT ... ON CONFLICT ... RETURNING`. Each
+call opens its own connection, because the webhook and the job run on different threads. The
+`reviews` table is both the per-commit cache and the metrics log. Columns:
+- status: `pending`, `posted`, `failed`, `superseded`.
+- latency, LLM calls, input/output/thinking tokens and the estimated cost.
+- counts: findings, inline comments, summary-only findings, Semgrep candidates, rejected candidates.
+- the GitHub review id, the error (type plus message of this project's own exceptions), and the
+  outcome JSON.
+
+The estimated cost uses paid-tier list prices with thinking tokens billed as output. On the free
+tier the real cost is 0. Move to Postgres when the service runs more than one instance, or on
+storage that is wiped on redeploy (S7).
 
 ## Run tests
 
@@ -61,14 +83,17 @@ All tests must pass before every commit.
   `ReviewResult.model_validate_json(raw_text)`, not `model_validate(json.loads(...))`.
 - Errors: each module raises its own typed exceptions (see `GitHubClientError`). The router maps
   them to `HTTPException` with a generic `detail`, and logs only the exception type, never secrets or
-  tokens.
+  tokens. The review job logs and stores the type plus the message for this project's exceptions
+  (their messages hold no secrets), and only the type for any other exception.
 - External HTTP is injectable for tests: `GitHubApiClient(transport=httpx.MockTransport(...))`,
   `GeminiClient(transport=..., sleep=...)`. Review-step tests use a fake client with a `generate`
   method. Semgrep tests monkeypatch `subprocess.run` and `shutil.which`; pipeline tests pass a
-  fake `semgrep_runner`.
+  fake `semgrep_runner`. Review-job tests run the real clients on `httpx.MockTransport`
+  (GitHub and Gemini), patch `review_job.run_review` with a fake `semgrep_runner`, and use a
+  `tmp_path` database. Pass `sleep=` to both clients so retries do not really wait.
   Tests never call the real network.
 - Route tests use `fastapi.testclient.TestClient` and `monkeypatch` the router's `get_settings`
-  and `GitHubApiClient` with fakes.
+  (with a `tmp_path` `database_path`) and `process_review` (records the queued jobs).
 - Type hints on every function, Python 3.12+ syntax (`str | None`, `list[...]`).
 - Tests live in `tests/test_<module>.py`; pytest functions and `unittest.TestCase` are both used.
 - Commit messages: `feat: ...`, `fix: ...`, `docs: ...` (conventional commits, lowercase).

@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ReviewMode = Literal["semgrep_only", "llm_only", "hybrid"]
@@ -13,7 +13,12 @@ class Settings(BaseSettings):
     github_webhook_secret: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
+    # Paid-tier list prices (USD per 1M tokens), used only for the cost estimate. Gemini 3.8 Flash
+    # until 2026-12-31; from 2027-01-01 they are 1.50 and 7.50. Output includes thinking tokens.
+    gemini_input_usd_per_mtok: float = Field(default=0.75, ge=0)
+    gemini_output_usd_per_mtok: float = Field(default=3.75, ge=0)
     review_mode: ReviewMode = "hybrid"
+    database_path: str = "reviews.db"
 
     model_config = SettingsConfigDict(
         env_file=".env",

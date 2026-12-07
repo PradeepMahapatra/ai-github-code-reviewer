@@ -17,6 +17,8 @@ def test_default_non_secret_configuration() -> None:
     assert settings.review_mode == "hybrid"
     assert settings.github_token is None
     assert settings.github_webhook_secret is None
+    assert settings.database_path == "reviews.db"
+    assert (settings.gemini_input_usd_per_mtok, settings.gemini_output_usd_per_mtok) == (0.75, 3.75)
 
 
 def test_environment_variables_override_defaults(monkeypatch) -> None:

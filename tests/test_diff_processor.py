@@ -1,4 +1,4 @@
-from app.diff_processor import added_line_numbers, process_pull_request_diff
+from app.diff_processor import added_line_numbers, commentable_lines, process_pull_request_diff
 from app.review_models import ChangedFileReviewInput, PullRequestReviewInput
 
 
@@ -157,3 +157,5 @@ def test_added_line_numbers_follow_hunk_headers() -> None:
     )
 
     assert added_line_numbers(patch) == {2, 3, 21}
+    # Context lines are part of the diff too; removed lines are not on the new side.
+    assert commentable_lines(patch) == {1, 2, 3, 4, 21, 22}

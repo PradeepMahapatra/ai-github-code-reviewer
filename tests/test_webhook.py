@@ -2,12 +2,13 @@ import hashlib
 import hmac
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.config import Settings
-from app.github_client import ChangedFile, GitHubApiError, PullRequest
 from app.main import app
+from app.review_store import ReviewMetrics, ReviewStore
 import app.routers.webhook as webhook_router
 
 
@@ -15,48 +16,22 @@ client = TestClient(app)
 TEST_SECRET = "test-webhook-secret"
 
 
-class FakeGitHubApiClient:
-    calls: list[tuple[str, str, str, int]] = []
-    error: GitHubApiError | None = None
-
-    def __init__(self, token: str | None = None) -> None:
-        self.token = token
-        self.calls = []
-        FakeGitHubApiClient.calls = self.calls
-
-    def __enter__(self) -> "FakeGitHubApiClient":
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def get_pull_request(self, owner: str, repository: str, number: int) -> PullRequest:
-        self.calls.append(("pull_request", owner, repository, number))
-        if self.error:
-            raise self.error
-        return PullRequest(
-            number=number,
-            title="Retrieved Pull Request title",
-            state="open",
-            head_sha="retrieved-head-sha",
-        )
-
-    def get_changed_files(
-        self, owner: str, repository: str, number: int
-    ) -> list[ChangedFile]:
-        self.calls.append(("changed_files", owner, repository, number))
-        if self.error:
-            raise self.error
-        return [
-            ChangedFile(
-                filename="app/main.py",
-                status="modified",
-                additions=3,
-                deletions=1,
-                changes=4,
-                patch="@@ -1 +1,3 @@",
-            )
-        ]
+@pytest.fixture
+def jobs(monkeypatch, tmp_path) -> list[tuple[object, int]]:
+    """Configure a test secret and a temp database; record review jobs instead of running them."""
+    settings = Settings(
+        _env_file=None,
+        github_webhook_secret=SecretStr(TEST_SECRET),
+        database_path=str(tmp_path / "reviews.db"),
+    )
+    monkeypatch.setattr(webhook_router, "get_settings", lambda: settings)
+    scheduled: list[tuple[object, int]] = []
+    monkeypatch.setattr(
+        webhook_router,
+        "process_review",
+        lambda event, review_id, _settings: scheduled.append((event, review_id)),
+    )
+    return scheduled
 
 
 def webhook_headers(signature: str | None = None, event: str = "pull_request") -> dict[str, str]:
@@ -74,18 +49,7 @@ def sign_payload(payload: bytes, secret: str = TEST_SECRET) -> str:
     return f"sha256={digest}"
 
 
-def configure_test_secret(monkeypatch) -> None:
-    monkeypatch.setattr(
-        webhook_router,
-        "get_settings",
-        lambda: Settings(_env_file=None, github_webhook_secret=SecretStr(TEST_SECRET)),
-    )
-    FakeGitHubApiClient.calls = []
-    FakeGitHubApiClient.error = None
-    monkeypatch.setattr(webhook_router, "GitHubApiClient", FakeGitHubApiClient)
-
-
-def pull_request_payload(action: str = "opened") -> dict[str, object]:
+def pull_request_payload(action: str = "opened", sha: str = "abc123def456") -> dict[str, object]:
     return {
         "action": action,
         "number": 42,
@@ -95,13 +59,12 @@ def pull_request_payload(action: str = "opened") -> dict[str, object]:
         },
         "pull_request": {
             "title": "Improve reviewer output",
-            "head": {"sha": "abc123def456"},
+            "head": {"sha": sha},
         },
     }
 
 
-def post_signed_webhook(monkeypatch, payload: object, event: str = "pull_request"):
-    configure_test_secret(monkeypatch)
+def post_signed_webhook(payload: object, event: str = "pull_request"):
     raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     return client.post(
         "/webhook",
@@ -110,112 +73,89 @@ def post_signed_webhook(monkeypatch, payload: object, event: str = "pull_request
     )
 
 
-def test_supported_pull_request_actions(monkeypatch) -> None:
-    for action in ("opened", "synchronize", "reopened"):
-        response = post_signed_webhook(monkeypatch, pull_request_payload(action))
+def test_supported_actions_are_accepted_and_reviewed_in_background(jobs) -> None:
+    for number, action in enumerate(("opened", "synchronize", "reopened")):
+        response = post_signed_webhook(pull_request_payload(action, sha=f"sha-{number}"))
 
-        assert response.status_code == 200
-        assert response.json()["status"] == "accepted"
-        assert response.json()["pull_request"]["action"] == action
+        assert response.status_code == 202
+        # Only an id comes back: the response is stored in GitHub's delivery log.
+        assert response.json() == {
+            "status": "accepted",
+            "delivery_id": "delivery-123",
+            "review_id": number + 1,
+        }
 
-
-def test_supported_event_extracts_internal_pull_request_fields(monkeypatch) -> None:
-    response = post_signed_webhook(monkeypatch, pull_request_payload())
-
-    assert response.status_code == 200
-    assert response.json()["pull_request"] == {
-        "repository_owner": "octo-owner",
-        "repository_name": "review-target",
-        "pull_request_number": 42,
-        "pull_request_title": "Retrieved Pull Request title",
-        "action": "opened",
-        "head_commit_sha": "retrieved-head-sha",
-        "changed_files": [
-            {
-                "filename": "app/main.py",
-                "status": "modified",
-                "additions": 3,
-                "deletions": 1,
-                "changes": 4,
-                "patch": "@@ -1 +1,3 @@",
-            }
-        ],
-    }
-    assert response.json()["message"] == "Pull Request event accepted for processing"
-
-
-def test_supported_event_passes_repository_and_number_to_client(monkeypatch) -> None:
-    response = post_signed_webhook(monkeypatch, pull_request_payload())
-
-    assert response.status_code == 200
-    assert FakeGitHubApiClient.calls == [
-        ("pull_request", "octo-owner", "review-target", 42),
-        ("changed_files", "octo-owner", "review-target", 42),
+    assert [(event.action, event.head_commit_sha) for event, _ in jobs] == [
+        ("opened", "sha-0"),
+        ("synchronize", "sha-1"),
+        ("reopened", "sha-2"),
     ]
+    assert jobs[0][0].repository_owner == "octo-owner"
+    assert jobs[0][0].pull_request_number == 42
 
 
-def test_unsupported_pull_request_action_is_ignored(monkeypatch) -> None:
-    response = post_signed_webhook(monkeypatch, pull_request_payload("closed"))
+def test_redelivered_webhook_is_not_reviewed_twice(jobs) -> None:
+    first = post_signed_webhook(pull_request_payload())
+    again = post_signed_webhook(pull_request_payload("reopened"))
+
+    assert first.status_code == 202
+    assert again.status_code == 200
+    assert again.json()["status"] == "duplicate"
+    assert len(jobs) == 1
+
+
+def test_failed_review_is_retried_on_redelivery(jobs, tmp_path) -> None:
+    review_id = post_signed_webhook(pull_request_payload()).json()["review_id"]
+    ReviewStore(str(tmp_path / "reviews.db")).finish(review_id, "failed", ReviewMetrics())
+
+    response = post_signed_webhook(pull_request_payload())
+
+    assert response.status_code == 202
+    assert response.json()["review_id"] == review_id
+    assert len(jobs) == 2
+
+
+def test_unsupported_pull_request_action_is_ignored(jobs) -> None:
+    response = post_signed_webhook(pull_request_payload("closed"))
 
     assert response.status_code == 200
     assert response.json()["status"] == "ignored"
     assert response.json()["reason"] == "unsupported pull request action"
-    assert FakeGitHubApiClient.calls == []
+    assert jobs == []
 
 
-def test_unrelated_event_is_ignored(monkeypatch) -> None:
-    response = post_signed_webhook(
-        monkeypatch,
-        {"action": "created", "ignored": "payload"},
-        event="issues",
-    )
+def test_unrelated_event_is_ignored(jobs) -> None:
+    response = post_signed_webhook({"action": "created", "ignored": "payload"}, event="issues")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ignored"
     assert response.json()["reason"] == "unsupported event type"
-    assert FakeGitHubApiClient.calls == []
+    assert jobs == []
 
 
-def test_github_api_failure_returns_safe_error(monkeypatch) -> None:
-    configure_test_secret(monkeypatch)
-    FakeGitHubApiClient.error = GitHubApiError(500, "internal details")
-    payload = pull_request_payload()
-    raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-
-    response = client.post(
-        "/webhook",
-        headers=webhook_headers(sign_payload(raw_payload)),
-        content=raw_payload,
-    )
-
-    assert response.status_code == 502
-    assert response.json() == {"detail": "Unable to retrieve Pull Request data"}
-
-
-def test_missing_required_pull_request_field_returns_bad_request(monkeypatch) -> None:
+def test_missing_required_pull_request_field_returns_bad_request(jobs) -> None:
     payload = pull_request_payload()
     del payload["pull_request"]["head"]
 
-    response = post_signed_webhook(monkeypatch, payload)
+    response = post_signed_webhook(payload)
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Malformed pull request payload"
+    assert jobs == []
 
 
-def test_missing_pull_request_action_returns_bad_request(monkeypatch) -> None:
+def test_missing_pull_request_action_returns_bad_request(jobs) -> None:
     payload = pull_request_payload()
     del payload["action"]
 
-    response = post_signed_webhook(monkeypatch, payload)
+    response = post_signed_webhook(payload)
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Malformed pull request payload"
 
 
-def test_signature_is_verified_before_event_processing(monkeypatch) -> None:
-    configure_test_secret(monkeypatch)
-    payload = pull_request_payload()
-    raw_payload = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+def test_signature_is_verified_before_event_processing(jobs, monkeypatch) -> None:
+    raw_payload = json.dumps(pull_request_payload(), separators=(",", ":")).encode("utf-8")
     calls = 0
 
     def fail_if_parsed(_: object) -> object:
@@ -232,6 +172,7 @@ def test_signature_is_verified_before_event_processing(monkeypatch) -> None:
 
     assert response.status_code == 401
     assert calls == 0
+    assert jobs == []
 
 
 def test_valid_signature() -> None:
@@ -243,8 +184,7 @@ def test_valid_signature() -> None:
     assert is_valid_signature(payload, signature, SecretStr(TEST_SECRET))
 
 
-def test_modified_request_body_is_rejected(monkeypatch) -> None:
-    configure_test_secret(monkeypatch)
+def test_modified_request_body_is_rejected(jobs) -> None:
     signed_payload = b'{"action":"opened"}'
 
     response = client.post(
@@ -256,9 +196,7 @@ def test_modified_request_body_is_rejected(monkeypatch) -> None:
     assert response.status_code == 401
 
 
-def test_missing_signature(monkeypatch) -> None:
-    configure_test_secret(monkeypatch)
-
+def test_missing_signature(jobs) -> None:
     response = client.post(
         "/webhook",
         headers=webhook_headers(),
@@ -268,9 +206,7 @@ def test_missing_signature(monkeypatch) -> None:
     assert response.status_code == 401
 
 
-def test_malformed_signature(monkeypatch) -> None:
-    configure_test_secret(monkeypatch)
-
+def test_malformed_signature(jobs) -> None:
     response = client.post(
         "/webhook",
         headers=webhook_headers("sha256=not-a-hex-digest"),

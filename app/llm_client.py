@@ -56,6 +56,16 @@ class GeminiResponse:
     output_tokens: int
 
 
+@dataclass
+class TokenUsage:
+    """Running totals over the successful calls of one client."""
+
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    thinking_tokens: int = 0
+
+
 class GeminiClient:
     """Call Gemini with structured JSON output, retrying rate limits with backoff."""
 
@@ -72,6 +82,7 @@ class GeminiClient:
             raise MissingGeminiApiKeyError("GEMINI_API_KEY environment variable is required")
         self.model = model
         self.max_retries = max_retries
+        self.usage = TokenUsage()
         self._sleep = sleep
         self._client = httpx.Client(
             base_url=GEMINI_BASE_URL,
@@ -156,6 +167,10 @@ class GeminiClient:
         except (ValueError, TypeError, AttributeError) as exc:
             raise GeminiResponseError("Unexpected Gemini response") from exc
 
+        self.usage.calls += 1
+        self.usage.input_tokens += input_tokens
+        self.usage.output_tokens += output_tokens
+        self.usage.thinking_tokens += thinking_tokens
         logger.info(
             "Gemini call model=%s input_tokens=%d output_tokens=%d thinking_tokens=%d "
             "finish_reason=%s",
