@@ -11,6 +11,55 @@
 - [ ] S6 Docker + CI
 - [ ] S7 AWS deploy + README
 
+## Verified against real tools (2026-12-07, before S4)
+
+Tests: 99 passed (98 + 1 new). The S1–S3 branches were fast-forwarded into `main`. Work now
+happens on `main`, one commit per session. This closes the first three S3 notes below.
+
+Semgrep 1.188.0 (Homebrew) with the pinned ruleset, on a sample Flask file. The sample has a
+hardcoded `SECRET_KEY` (line 6) and an f-string SQL query built from `request.args` (line 14).
+- 6 results, 0 errors. `extra.severity`, `extra.metadata.category` and
+  `extra.metadata.confidence` exist in real output, so the S3 mapping is unchanged. All 6 have
+  category `security`, confidence LOW or MEDIUM, and severity ERROR or WARNING.
+- `extra.lines` and `extra.fingerprint` are `"requires login"` without a Semgrep account. The code
+  does not read them: it builds the context from the file text.
+- Without the empty `.semgrepignore`, Semgrep skips `tests/` and `vendor/`. With it, both are
+  scanned.
+- `semgrep_only` returns 2 findings: the secret (HIGH, line 6) and one SQL injection (MEDIUM,
+  line 11). The 4 matches on line 14 were merged into the line-11 one.
+
+Fixed:
+- Semgrep crashed when the service ran with `PYTHONPATH` set (`No module named
+  'pydantic_core._pydantic_core'`): Semgrep's own Python loaded the service's packages.
+  `run_semgrep` now drops `PYTHONPATH` and `PYTHONHOME` from Semgrep's environment.
+- With a local ruleset, Semgrep prefixes rule ids with the ruleset's path relative to the cwd, for
+  example `Users.<name>.Desktop.….semgrep_rules.python...`. That would put a local path into PR
+  comments and make ids differ between machines. `run_semgrep` now runs from the ruleset's
+  directory, so ids match the registry's.
+- Hybrid triage is returned, not only logged. `run_review` returns `ReviewOutcome(findings,
+  triage)`. Each `TriageDecision` holds the rule id, the Semgrep finding, `is_true_positive` and
+  `reason`. Both are None when the LLM gave no verdict, and the candidate is then kept.
+
+Pinned ruleset: `semgrep_rules/default.yml`. The date, sha256 and download command are in
+CLAUDE.md. It is git-ignored: the Semgrep Rules License forbids distributing the rules, and this
+repo is public.
+
+Gemini is NOT verified yet. `GEMINI_API_KEY` loads from `.env`: it is present in `Settings` and not
+set in the shell, and it was never printed. The hybrid call on the sample got HTTP 503 ("This model
+is currently experiencing high demand") on all 13 attempts. There were 3 runs, with waits of 90 s
+and 5 min between them. Backoff and retries worked as designed. No auth or request error came
+back, but no model output was parsed.
+
+Notes for next sessions:
+- Before S4 relies on it: run one real hybrid call and check that the output parses.
+- S4: a 503 can last for many minutes, so a review that needs Gemini can fail for a long time.
+  Decide whether to post the `semgrep_only` result, retry later, or both.
+- S4/S5: `merge_findings` keeps the earlier finding on a confidence tie. On the sample, it kept the
+  Django rule (MEDIUM, line 11, Django advice) over the Flask rule (HIGH, line 14, the line with
+  the bug).
+- S6: CI and the Docker image must download the ruleset at build time and check its sha256, or use
+  a ruleset whose license allows redistribution. Tests do not need it.
+
 ## S3 log (2026-12-07)
 
 Tests: 98 passed (74 + 24 new). Semgrep and Gemini are mocked; neither ran for real.

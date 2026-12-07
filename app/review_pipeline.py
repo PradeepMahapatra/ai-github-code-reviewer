@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from app.ai_review_schemas import Finding, ReviewResult
+from app.ai_review_schemas import Finding, ReviewOutcome
 from app.config import ReviewMode
 from app.diff_processor import ProcessedPullRequestDiff, added_line_numbers
 from app.llm_client import GeminiClient
@@ -28,19 +28,20 @@ def run_review(
     llm_client: GeminiClient | None = None,
     semgrep_runner: Callable[[dict[str, str]], list[SemgrepCandidate]] = run_semgrep,
     max_chunk_chars: int = DEFAULT_MAX_CHUNK_CHARS,
-) -> ReviewResult:
+) -> ReviewOutcome:
     if mode != "semgrep_only" and llm_client is None:
         raise ValueError(f"{mode} mode needs an LLM client")
 
     if mode == "llm_only":
         findings = review_processed_diff(diff, llm_client, max_chunk_chars).findings
-    else:
-        candidates = find_semgrep_candidates(diff, github_client, semgrep_runner)
-        if mode == "semgrep_only":
-            findings = [candidate.finding for candidate in candidates]
-        else:
-            findings = review_with_candidates(diff, llm_client, candidates, max_chunk_chars)
-    return ReviewResult(findings=merge_findings(findings))
+        return ReviewOutcome(findings=merge_findings(findings))
+
+    candidates = find_semgrep_candidates(diff, github_client, semgrep_runner)
+    if mode == "semgrep_only":
+        return ReviewOutcome(findings=merge_findings([c.finding for c in candidates]))
+
+    outcome = review_with_candidates(diff, llm_client, candidates, max_chunk_chars)
+    return ReviewOutcome(findings=merge_findings(outcome.findings), triage=outcome.triage)
 
 
 def find_semgrep_candidates(

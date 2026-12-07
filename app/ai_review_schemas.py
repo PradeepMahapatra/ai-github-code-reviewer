@@ -68,3 +68,24 @@ class HybridReviewResult(BaseModel):
 
     triage: list[CandidateVerdict]
     findings: list[Finding]
+
+
+class TriageDecision(BaseModel):
+    """How the LLM judged one Semgrep candidate in hybrid mode."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rule_id: str
+    finding: Finding
+    # None when the LLM gave no verdict; the candidate is then kept.
+    is_true_positive: bool | None
+    reason: str | None
+
+
+class ReviewOutcome(BaseModel):
+    """Pipeline result: final findings plus hybrid-mode triage decisions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    findings: list[Finding]
+    triage: list[TriageDecision] = []

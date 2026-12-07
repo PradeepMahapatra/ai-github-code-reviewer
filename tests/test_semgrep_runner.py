@@ -38,6 +38,8 @@ def fake_semgrep(monkeypatch):
     def fake_run(command, **kwargs):
         root = command[-1]
         calls["command"] = command
+        calls["env"] = kwargs["env"]
+        calls["cwd"] = kwargs["cwd"]
         calls["files"] = sorted(
             p.relative_to(root).as_posix() for p in Path(root).rglob("*") if p.is_file()
         )
@@ -52,7 +54,8 @@ def fake_semgrep(monkeypatch):
     return calls
 
 
-def test_results_map_to_findings_with_context(fake_semgrep) -> None:
+def test_results_map_to_findings_with_context(fake_semgrep, monkeypatch) -> None:
+    monkeypatch.setenv("PYTHONPATH", "/app/site-packages")
     fake_semgrep["results"] = [("src/app.py", {}), ("tests/t.py", {"fix": "ast.literal_eval(x)"})]
 
     candidates = run_semgrep({"src/app.py": SOURCE, "tests/t.py": SOURCE})
@@ -60,7 +63,9 @@ def test_results_map_to_findings_with_context(fake_semgrep) -> None:
     assert fake_semgrep["files"] == [".semgrepignore", "src/app.py", "tests/t.py"]
     assert fake_semgrep["semgrepignore"] == ""
     assert "--metrics=off" in fake_semgrep["command"]
-    assert fake_semgrep["command"][fake_semgrep["command"].index("--config") + 1] == "p/default"
+    assert "PYTHONPATH" not in fake_semgrep["env"]
+    config = fake_semgrep["command"][fake_semgrep["command"].index("--config") + 1]
+    assert config.endswith("semgrep_rules/default.yml")
 
     first, second = candidates
     assert first.finding.file == "src/app.py"
@@ -73,6 +78,19 @@ def test_results_map_to_findings_with_context(fake_semgrep) -> None:
     assert first.context.splitlines()[-1] == "    9 | line 9"
     assert second.finding.file == "tests/t.py"
     assert "ast.literal_eval(x)" in second.finding.recommendation
+
+
+def test_local_ruleset_runs_from_its_own_directory(fake_semgrep, tmp_path) -> None:
+    rules = tmp_path / "rules.yml"
+    rules.write_text("rules: []\n")
+
+    run_semgrep({"a.py": SOURCE}, config=str(rules))
+    # Semgrep prefixes rule ids with the ruleset's directory relative to the cwd.
+    assert fake_semgrep["cwd"] == rules.resolve().parent
+
+    run_semgrep({"a.py": SOURCE}, config="p/default")
+    assert fake_semgrep["cwd"] is None
+    assert "p/default" in fake_semgrep["command"]
 
 
 def test_unknown_metadata_uses_defaults(fake_semgrep) -> None:

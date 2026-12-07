@@ -11,6 +11,9 @@ env/
 env.bak/
 venv.bak/
 
+# Semgrep registry rules: licensed for internal use only, must not be published
+semgrep_rules/*.yml
+
 # Environment files
 .env
 .env.*

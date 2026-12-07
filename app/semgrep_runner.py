@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -15,7 +16,9 @@ from app.ai_review_schemas import Category, Finding, Severity
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SEMGREP_CONFIG = "p/default"
+# Pinned local copy of p/default; see CLAUDE.md for the date, checksum and download command.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SEMGREP_CONFIG = str(REPO_ROOT / "semgrep_rules" / "default.yml")
 DEFAULT_SEMGREP_TIMEOUT_SECONDS = 300
 CONTEXT_RADIUS = 3
 
@@ -73,13 +76,23 @@ def run_semgrep(
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
 
+        config_file = Path(config).resolve()
+        if config_file.is_file():
+            # Semgrep prefixes local rule ids with the rule file's directory relative to the cwd.
+            # Running from that directory keeps ids equal to the registry's (python.lang....).
+            config, cwd = str(config_file), config_file.parent
+        else:
+            cwd = None  # a registry ruleset such as p/default
         command = [
             "semgrep", "scan", "--config", config, "--json", "--metrics=off",
             "--quiet", "--disable-version-check", str(root),
         ]  # fmt: skip
+        # Semgrep is a Python app too: the service's PYTHONPATH would load the wrong packages.
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
         try:
             completed = subprocess.run(
-                command, capture_output=True, text=True, timeout=timeout, check=False
+                command, capture_output=True, text=True, timeout=timeout, check=False, env=env,
+                cwd=cwd,
             )
         except subprocess.TimeoutExpired as exc:
             raise SemgrepError(f"semgrep timed out after {timeout}s") from exc

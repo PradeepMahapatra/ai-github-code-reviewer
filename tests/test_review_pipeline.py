@@ -155,6 +155,7 @@ def test_semgrep_only_scans_head_files_and_keeps_added_lines_only() -> None:
     assert list(semgrep.files) == ["app/a.py"]
     # Lines 2 and 3 are within the dedupe window and share file + category.
     assert [f.line for f in result.findings] == [2]
+    assert result.triage == []
 
 
 def test_llm_only_skips_semgrep_and_github() -> None:
@@ -196,6 +197,11 @@ def test_hybrid_filters_false_positives_adds_llm_findings_and_dedupes() -> None:
     assert "    2 | eval(x)" in call["text"]
     assert "false-hit" in call["text"] and "unchanged" not in call["text"]
     assert [f.problem for f in result.findings] == ["semgrep true-hit", "llm-only bug"]
+    assert [(t.rule_id, t.is_true_positive, t.reason) for t in result.triage] == [
+        ("true-hit", True, "x is user input"),
+        ("false-hit", False, "constant value"),
+    ]
+    assert result.triage[1].finding.line == 3
 
 
 def test_hybrid_keeps_candidate_without_verdict() -> None:
@@ -205,6 +211,7 @@ def test_hybrid_keeps_candidate_without_verdict() -> None:
     result = run_review(make_diff(), "hybrid", FakeGitHub(), gemini, semgrep_runner=semgrep)
 
     assert [f.problem for f in result.findings] == ["semgrep eval-detected"]
+    assert [(t.is_true_positive, t.reason) for t in result.triage] == [(None, None)]
 
 
 @pytest.mark.parametrize("mode", ["llm_only", "hybrid"])

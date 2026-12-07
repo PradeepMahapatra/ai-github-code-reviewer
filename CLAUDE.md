@@ -36,10 +36,10 @@ Request flow: `POST /webhook` -> signature check -> event filter -> parse -> Git
 | `app/diff_processor.py` | `process_pull_request_diff`: caps files (50) and total patch chars (100,000), sets truncation flags. `added_line_numbers(patch)`: new-file line numbers of added lines. Not yet called by the webhook |
 | `app/llm_client.py` | `GeminiClient` (sync `httpx`, REST `generateContent`, structured JSON output). Retries 429/500/503 with backoff (honors `Retry-After`), logs tokens per call, maps failures to `LLMClientError` subclasses |
 | `app/llm_review.py` | `review_processed_diff`: packs whole files into chunks (30,000 patch chars), one Gemini call per chunk, validates into `ReviewResult`, retries once with the validation errors, else `LLMReviewError`. Not yet called by the webhook |
-| `app/semgrep_runner.py` | `run_semgrep`: writes files to a temp dir, runs `semgrep scan --config p/default --json --metrics=off`, maps results to `SemgrepCandidate` (a `Finding` plus rule id and numbered code context). Raises `SemgrepError` |
-| `app/review_pipeline.py` | `run_review(diff, mode, ...)`: `semgrep_only`, `llm_only` or `hybrid`, then `merge_findings` (same file + category, lines within 3; higher confidence wins). Semgrep matches are kept only if they touch an added line. Not yet called by the webhook |
+| `app/semgrep_runner.py` | `run_semgrep`: writes files to a temp dir, runs `semgrep scan --config semgrep_rules/default.yml --json --metrics=off`, maps results to `SemgrepCandidate` (a `Finding` plus rule id and numbered code context). Raises `SemgrepError` |
+| `app/review_pipeline.py` | `run_review(diff, mode, ...) -> ReviewOutcome` (findings plus hybrid `triage` verdicts and reasons): `semgrep_only`, `llm_only` or `hybrid`, then `merge_findings` (same file + category, lines within 3; higher confidence wins). Semgrep matches are kept only if they touch an added line. Not yet called by the webhook |
 | `app/prompts/*.md` | Prompt text: `review_system.md` (system instruction), `hybrid_triage.md` (appended in hybrid mode), `fix_invalid_output.md` (`{errors}` placeholder). Edit these to change the prompt |
-| `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`, and for hybrid mode `CandidateVerdict`, `HybridReviewResult`: strict schemas for LLM output |
+| `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`, and for hybrid mode `CandidateVerdict`, `HybridReviewResult`: strict schemas for LLM output. `TriageDecision`, `ReviewOutcome`: pipeline result |
 | `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()`. `REVIEW_MODE`: `semgrep_only`, `llm_only` or `hybrid` (default) |
 | `app/github_pr_reviewer.py` | CLI: `python -m app.github_pr_reviewer OWNER REPO PR_NUMBER` |
 
@@ -84,5 +84,23 @@ All tests must pass before every commit.
 - Webhook signature verification must stay ahead of any payload parsing.
 - Semgrep is an external CLI on `PATH`, not in `requirements.txt` (its pinned dependencies would
   clash with the app's). Install it with `brew install semgrep` or `pipx install semgrep`. Tests
-  must not need it.
+  must not need it. It runs without the service's `PYTHONPATH`/`PYTHONHOME`, which break it. It
+  runs from the ruleset's directory, because Semgrep prefixes local rule ids with the ruleset's path
+  relative to the cwd (`Users.<name>.….semgrep_rules.python...` instead of `python...`).
+
+## Semgrep ruleset (pinned)
+
+`semgrep_rules/default.yml` is a local copy of the registry ruleset `p/default`, pinned on
+2026-12-07: 1073 rules, verified with Semgrep 1.188.0,
+sha256 `43b45d8719a2f40ca83a0b88750ca4bd3583baa9b48380ef9d28d4c51bae966e`.
+
+- It is git-ignored on purpose. The rules are under the Semgrep Rules License v1.0: "You may use the
+  rules only for your own internal business purposes. This license does not allow you to distribute
+  the rules, or to make them available to others as a service." This repo is public, so never
+  commit or publish them.
+- To create it on a new machine (this fetches the current registry version, so compare the sha256):
+  `curl -sSf https://semgrep.dev/c/p/default -o semgrep_rules/default.yml`.
+- Metadata seen in this copy: `category` is `security` for 1044 rules (also compatibility,
+  portability, performance, correctness, caching). `confidence` is HIGH/MEDIUM/LOW. Severity is
+  ERROR/WARNING/INFO/MEDIUM.
 - Update [PROGRESS.md](PROGRESS.md) at the end of each session.

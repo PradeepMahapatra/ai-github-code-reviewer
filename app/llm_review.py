@@ -8,7 +8,13 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.ai_review_schemas import Finding, HybridReviewResult, ReviewResult
+from app.ai_review_schemas import (
+    Finding,
+    HybridReviewResult,
+    ReviewOutcome,
+    ReviewResult,
+    TriageDecision,
+)
 from app.diff_processor import ProcessedDiffFile, ProcessedPullRequestDiff
 from app.llm_client import GeminiClient
 from app.semgrep_runner import SemgrepCandidate
@@ -89,7 +95,7 @@ def review_with_candidates(
     client: GeminiClient,
     candidates: list[SemgrepCandidate],
     max_chunk_chars: int = DEFAULT_MAX_CHUNK_CHARS,
-) -> list[Finding]:
+) -> ReviewOutcome:
     """Hybrid step: keep Semgrep candidates the LLM confirms, then add the LLM's own findings.
 
     Confirmed candidates come first, so deduplication prefers them on a tie.
@@ -97,6 +103,7 @@ def review_with_candidates(
     system_prompt = load_prompt("review_system.md") + "\n" + load_prompt("hybrid_triage.md")
     confirmed: list[Finding] = []
     extra: list[Finding] = []
+    triage: list[TriageDecision] = []
     for files in chunk_files(diff.changed_files, max_chunk_chars):
         names = {file.filename for file in files}
         chunk_candidates = {
@@ -109,6 +116,14 @@ def review_with_candidates(
         verdicts = {v.id: v for v in result.triage if v.id in chunk_candidates}
         for index, candidate in chunk_candidates.items():
             verdict = verdicts.get(index)
+            triage.append(
+                TriageDecision(
+                    rule_id=candidate.rule_id,
+                    finding=candidate.finding,
+                    is_true_positive=verdict.is_true_positive if verdict else None,
+                    reason=verdict.reason if verdict else None,
+                )
+            )
             if verdict is None:
                 # Fail open: an untriaged candidate is kept rather than silently lost.
                 logger.warning("LLM gave no verdict for %s, keeping it", candidate.rule_id)
@@ -125,7 +140,7 @@ def review_with_candidates(
             if verdict.is_true_positive:
                 confirmed.append(candidate.finding)
         extra.extend(result.findings)
-    return confirmed + extra
+    return ReviewOutcome(findings=confirmed + extra, triage=triage)
 
 
 def render_candidates(candidates: dict[int, SemgrepCandidate]) -> str:
