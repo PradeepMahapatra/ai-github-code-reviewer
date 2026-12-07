@@ -1,22 +1,23 @@
-"""LLM review step: processed diff -> Gemini -> validated ReviewResult."""
+"""LLM review step: processed diff (plus Semgrep candidates in hybrid mode) -> Gemini."""
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
-from app.ai_review_schemas import ReviewResult
+from app.ai_review_schemas import Finding, HybridReviewResult, ReviewResult
 from app.diff_processor import ProcessedDiffFile, ProcessedPullRequestDiff
 from app.llm_client import GeminiClient
+from app.semgrep_runner import SemgrepCandidate
 
 logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 DEFAULT_MAX_CHUNK_CHARS = 30_000
-RESPONSE_SCHEMA = ReviewResult.model_json_schema()
+ResultT = TypeVar("ResultT", bound=BaseModel)
 
 
 class LLMReviewError(Exception):
@@ -76,16 +77,84 @@ def review_processed_diff(
     system_prompt = load_prompt("review_system.md")
     findings = []
     for files in chunk_files(diff.changed_files, max_chunk_chars):
-        result = _review_chunk(client, system_prompt, render_chunk(diff, files))
+        result = _generate_validated(
+            client, system_prompt, render_chunk(diff, files), ReviewResult
+        )
         findings.extend(result.findings)
     return ReviewResult(findings=findings)
 
 
-def _review_chunk(client: GeminiClient, system_prompt: str, chunk_text: str) -> ReviewResult:
-    contents: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": chunk_text}]}]
-    response = client.generate(system_prompt, contents, RESPONSE_SCHEMA)
+def review_with_candidates(
+    diff: ProcessedPullRequestDiff,
+    client: GeminiClient,
+    candidates: list[SemgrepCandidate],
+    max_chunk_chars: int = DEFAULT_MAX_CHUNK_CHARS,
+) -> list[Finding]:
+    """Hybrid step: keep Semgrep candidates the LLM confirms, then add the LLM's own findings.
+
+    Confirmed candidates come first, so deduplication prefers them on a tie.
+    """
+    system_prompt = load_prompt("review_system.md") + "\n" + load_prompt("hybrid_triage.md")
+    confirmed: list[Finding] = []
+    extra: list[Finding] = []
+    for files in chunk_files(diff.changed_files, max_chunk_chars):
+        names = {file.filename for file in files}
+        chunk_candidates = {
+            index: candidate
+            for index, candidate in enumerate(candidates)
+            if candidate.finding.file in names
+        }
+        text = render_chunk(diff, files) + render_candidates(chunk_candidates)
+        result = _generate_validated(client, system_prompt, text, HybridReviewResult)
+        verdicts = {v.id: v for v in result.triage if v.id in chunk_candidates}
+        for index, candidate in chunk_candidates.items():
+            verdict = verdicts.get(index)
+            if verdict is None:
+                # Fail open: an untriaged candidate is kept rather than silently lost.
+                logger.warning("LLM gave no verdict for %s, keeping it", candidate.rule_id)
+                confirmed.append(candidate.finding)
+                continue
+            logger.info(
+                "Semgrep %s at %s:%s marked %s: %s",
+                candidate.rule_id,
+                candidate.finding.file,
+                candidate.finding.line,
+                "true positive" if verdict.is_true_positive else "false positive",
+                verdict.reason,
+            )
+            if verdict.is_true_positive:
+                confirmed.append(candidate.finding)
+        extra.extend(result.findings)
+    return confirmed + extra
+
+
+def render_candidates(candidates: dict[int, SemgrepCandidate]) -> str:
+    lines = ["=== SEMGREP CANDIDATES ==="]
+    if not candidates:
+        lines.append("(none)")
+    for index, candidate in candidates.items():
+        finding = candidate.finding
+        lines += [
+            f"[id={index}] {finding.file}:{finding.line}-{candidate.end_line} "
+            f"rule={candidate.rule_id} severity={finding.severity.value} "
+            f"category={finding.category.value}",
+            f"message: {finding.problem}",
+            "code:",
+            candidate.context,
+            "",
+        ]
+    lines.append("=== END SEMGREP CANDIDATES ===")
+    return "\n".join(lines)
+
+
+def _generate_validated(
+    client: GeminiClient, system_prompt: str, user_text: str, result_type: type[ResultT]
+) -> ResultT:
+    schema = result_type.model_json_schema()
+    contents: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": user_text}]}]
+    response = client.generate(system_prompt, contents, schema)
     try:
-        return ReviewResult.model_validate_json(response.text)
+        return result_type.model_validate_json(response.text)
     except ValidationError as exc:
         logger.warning(
             "Gemini output failed validation (%d errors), retrying once", exc.error_count()
@@ -99,9 +168,9 @@ def _review_chunk(client: GeminiClient, system_prompt: str, chunk_text: str) -> 
             "parts": [{"text": load_prompt("fix_invalid_output.md").replace("{errors}", errors)}],
         },
     ]
-    retry = client.generate(system_prompt, contents, RESPONSE_SCHEMA)
+    retry = client.generate(system_prompt, contents, schema)
     try:
-        return ReviewResult.model_validate_json(retry.text)
+        return result_type.model_validate_json(retry.text)
     except ValidationError as exc:
         raise LLMReviewError(
             f"Gemini output invalid after retry ({exc.error_count()} errors)"

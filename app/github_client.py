@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -152,6 +153,23 @@ class GitHubApiClient:
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise GitHubApiError(response.status_code, "Unexpected files response") from exc
 
+    def get_file_content(
+        self, owner: str, repository: str, path: str, ref: str
+    ) -> str | None:
+        """Return a file's text at ref, or None if it is missing or not UTF-8."""
+        response = self._request(
+            "GET",
+            f"/repos/{owner}/{repository}/contents/{quote(path)}",
+            params={"ref": ref},
+            headers={"Accept": "application/vnd.github.raw+json"},
+        )
+        if response.status_code == 404:
+            return None
+        try:
+            return response.content.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
     def _ensure_repository(self, owner: str, repository: str) -> None:
         response = self._request("GET", f"/repos/{owner}/{repository}")
         if response.status_code == 404:
@@ -159,9 +177,15 @@ class GitHubApiClient:
                 f"Repository {owner}/{repository} was not found"
             )
 
-    def _request(self, method: str, path: str) -> httpx.Response:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        params: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
         try:
-            response = self._client.request(method, path)
+            response = self._client.request(method, path, params=params, headers=headers)
         except httpx.TimeoutException as exc:
             raise GitHubTimeoutError("GitHub request timed out") from exc
         except httpx.RequestError as exc:

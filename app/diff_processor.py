@@ -1,8 +1,11 @@
+import re
+
 from app.review_models import PullRequestReviewInput
 from pydantic import BaseModel, ConfigDict, Field
 
 DEFAULT_MAX_FILES = 50
 DEFAULT_MAX_TOTAL_DIFF_SIZE = 100_000
+HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
 class ProcessedDiffFile(BaseModel):
@@ -104,3 +107,21 @@ def process_pull_request_diff(
     max_total_diff_size: int = DEFAULT_MAX_TOTAL_DIFF_SIZE,
 ) -> ProcessedPullRequestDiff:
     return DiffProcessor(max_files, max_total_diff_size).process(review_input)
+
+
+def added_line_numbers(patch: str) -> set[int]:
+    """New-file line numbers of the lines a unified-diff patch adds."""
+    added: set[int] = set()
+    new_line: int | None = None
+    for line in patch.splitlines():
+        header = HUNK_HEADER.match(line)
+        if header:
+            new_line = int(header.group(1))
+        elif new_line is None or line.startswith(("-", "\\")):
+            continue
+        elif line.startswith("+"):
+            added.add(new_line)
+            new_line += 1
+        else:
+            new_line += 1
+    return added

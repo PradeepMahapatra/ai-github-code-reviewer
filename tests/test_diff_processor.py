@@ -1,4 +1,4 @@
-from app.diff_processor import process_pull_request_diff
+from app.diff_processor import added_line_numbers, process_pull_request_diff
 from app.review_models import ChangedFileReviewInput, PullRequestReviewInput
 
 
@@ -140,3 +140,20 @@ def test_pull_request_metadata_is_preserved() -> None:
     assert result.pull_request_number == 42
     assert result.pull_request_title == "Improve reviewer output"
     assert result.head_commit_sha == "abc123"
+
+
+def test_added_line_numbers_follow_hunk_headers() -> None:
+    patch = (
+        "@@ -1,3 +1,4 @@\n"
+        " keep\n"
+        "-old\n"
+        "+new\n"
+        "+newer\n"
+        " keep\n"
+        "\\ No newline at end of file\n"
+        "@@ -20 +21,2 @@\n"
+        "+tail\n"
+        " context"
+    )
+
+    assert added_line_numbers(patch) == {2, 3, 21}

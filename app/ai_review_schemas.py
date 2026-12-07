@@ -42,3 +42,29 @@ class ReviewResult(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     findings: list[Finding]
+
+
+class CandidateVerdict(BaseModel):
+    """The LLM's triage of one Semgrep candidate, referenced by its prompt id."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: int = Field(ge=0)
+    is_true_positive: bool
+    reason: str = Field(min_length=1)
+
+    @field_validator("reason")
+    @classmethod
+    def reject_blank_reason(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+
+class HybridReviewResult(BaseModel):
+    """LLM output in hybrid mode: Semgrep triage plus findings Semgrep missed."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    triage: list[CandidateVerdict]
+    findings: list[Finding]

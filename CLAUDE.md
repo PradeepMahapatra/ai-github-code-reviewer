@@ -30,15 +30,17 @@ Request flow: `POST /webhook` -> signature check -> event filter -> parse -> Git
 | `app/routers/webhook.py` | `POST /webhook`: verifies `X-Hub-Signature-256`, requires `X-GitHub-Event` and `X-GitHub-Delivery`, handles only `pull_request` with action `opened`/`synchronize`/`reopened`, fetches PR data. Status codes: 401 bad signature, 400 bad headers/payload, 502 GitHub failure |
 | `app/webhook_security.py` | `is_valid_signature`: HMAC-SHA256 with `hmac.compare_digest`; fails closed when the secret is unset |
 | `app/webhook_events.py` | `parse_pull_request_event`: payload dict -> `PullRequestEvent` |
-| `app/github_client.py` | `GitHubApiClient` (sync `httpx`); maps failures to `GitHubClientError` subclasses |
+| `app/github_client.py` | `GitHubApiClient` (sync `httpx`); maps failures to `GitHubClientError` subclasses. `get_file_content` reads a file at a ref (raw media type) |
 | `app/review_service.py` | `retrieve_pull_request_review_input`: event + client -> `PullRequestReviewInput` |
 | `app/review_models.py` | `ChangedFileReviewInput`, `PullRequestReviewInput` |
-| `app/diff_processor.py` | `process_pull_request_diff`: caps files (50) and total patch chars (100,000), sets truncation flags. Not yet called by the webhook |
+| `app/diff_processor.py` | `process_pull_request_diff`: caps files (50) and total patch chars (100,000), sets truncation flags. `added_line_numbers(patch)`: new-file line numbers of added lines. Not yet called by the webhook |
 | `app/llm_client.py` | `GeminiClient` (sync `httpx`, REST `generateContent`, structured JSON output). Retries 429/500/503 with backoff (honors `Retry-After`), logs tokens per call, maps failures to `LLMClientError` subclasses |
 | `app/llm_review.py` | `review_processed_diff`: packs whole files into chunks (30,000 patch chars), one Gemini call per chunk, validates into `ReviewResult`, retries once with the validation errors, else `LLMReviewError`. Not yet called by the webhook |
-| `app/prompts/*.md` | Prompt text: `review_system.md` (system instruction), `fix_invalid_output.md` (`{errors}` placeholder). Edit these to change the prompt |
-| `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`: strict schema for LLM output |
-| `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()` |
+| `app/semgrep_runner.py` | `run_semgrep`: writes files to a temp dir, runs `semgrep scan --config p/default --json --metrics=off`, maps results to `SemgrepCandidate` (a `Finding` plus rule id and numbered code context). Raises `SemgrepError` |
+| `app/review_pipeline.py` | `run_review(diff, mode, ...)`: `semgrep_only`, `llm_only` or `hybrid`, then `merge_findings` (same file + category, lines within 3; higher confidence wins). Semgrep matches are kept only if they touch an added line. Not yet called by the webhook |
+| `app/prompts/*.md` | Prompt text: `review_system.md` (system instruction), `hybrid_triage.md` (appended in hybrid mode), `fix_invalid_output.md` (`{errors}` placeholder). Edit these to change the prompt |
+| `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`, and for hybrid mode `CandidateVerdict`, `HybridReviewResult`: strict schemas for LLM output |
+| `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()`. `REVIEW_MODE`: `semgrep_only`, `llm_only` or `hybrid` (default) |
 | `app/github_pr_reviewer.py` | CLI: `python -m app.github_pr_reviewer OWNER REPO PR_NUMBER` |
 
 ## Run tests
@@ -62,7 +64,8 @@ All tests must pass before every commit.
   tokens.
 - External HTTP is injectable for tests: `GitHubApiClient(transport=httpx.MockTransport(...))`,
   `GeminiClient(transport=..., sleep=...)`. Review-step tests use a fake client with a `generate`
-  method.
+  method. Semgrep tests monkeypatch `subprocess.run` and `shutil.which`; pipeline tests pass a
+  fake `semgrep_runner`.
   Tests never call the real network.
 - Route tests use `fastapi.testclient.TestClient` and `monkeypatch` the router's `get_settings`
   and `GitHubApiClient` with fakes.
@@ -79,4 +82,7 @@ All tests must pass before every commit.
 - No new dependency without a stated reason in the commit message. Prefer the standard library and
   the installed packages (`fastapi`, `httpx`, `pydantic`, `pydantic-settings`, `uvicorn`, `pytest`).
 - Webhook signature verification must stay ahead of any payload parsing.
+- Semgrep is an external CLI on `PATH`, not in `requirements.txt` (its pinned dependencies would
+  clash with the app's). Install it with `brew install semgrep` or `pipx install semgrep`. Tests
+  must not need it.
 - Update [PROGRESS.md](PROGRESS.md) at the end of each session.

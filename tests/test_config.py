@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+from pydantic import ValidationError
+
 from app.config import Settings
 
 
@@ -11,6 +14,7 @@ def test_default_non_secret_configuration() -> None:
     assert settings.app_env == "development"
     assert settings.gemini_model == "gemini-3.8-flash"
     assert settings.gemini_api_key is None
+    assert settings.review_mode == "hybrid"
     assert settings.github_token is None
     assert settings.github_webhook_secret is None
 
@@ -64,3 +68,12 @@ def test_settings_load_from_dotenv_file(tmp_path) -> None:
 
     assert settings.app_env == "local"
     assert settings.gemini_model == "local-model"
+
+
+def test_review_mode_accepts_known_modes_only(monkeypatch) -> None:
+    monkeypatch.setenv("REVIEW_MODE", "semgrep_only")
+    assert Settings(_env_file=None).review_mode == "semgrep_only"
+
+    monkeypatch.setenv("REVIEW_MODE", "llm-only")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

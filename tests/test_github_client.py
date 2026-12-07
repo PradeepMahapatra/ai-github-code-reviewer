@@ -144,6 +144,29 @@ class GitHubApiClientTests(unittest.TestCase):
             with self.assertRaises(GitHubTimeoutError):
                 client.get_pull_request("octo", "demo", 42)
 
+    def test_file_content_fetches_raw_text_at_ref(self) -> None:
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, content="print('hi')\n".encode())
+
+        client = GitHubApiClient(token="test-token", transport=httpx.MockTransport(handler))
+        with client:
+            text = client.get_file_content("octo", "demo", "src/my file.py", "abc123")
+
+        self.assertEqual(text, "print('hi')\n")
+        self.assertEqual(
+            requests[0].url.raw_path, b"/repos/octo/demo/contents/src/my%20file.py?ref=abc123"
+        )
+        self.assertEqual(requests[0].headers["Accept"], "application/vnd.github.raw+json")
+
+    def test_file_content_missing_or_binary_returns_none(self) -> None:
+        for response in (httpx.Response(404), httpx.Response(200, content=b"\xff\xfe\x00")):
+            client = self.make_client([response])
+            with client, self.subTest(status=response.status_code):
+                self.assertIsNone(client.get_file_content("octo", "demo", "a.bin", "abc123"))
+
     def test_changed_files_requests_full_page(self) -> None:
         paths: list[str] = []
 
