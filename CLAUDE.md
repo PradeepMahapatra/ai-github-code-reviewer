@@ -34,6 +34,9 @@ Request flow: `POST /webhook` -> signature check -> event filter -> parse -> Git
 | `app/review_service.py` | `retrieve_pull_request_review_input`: event + client -> `PullRequestReviewInput` |
 | `app/review_models.py` | `ChangedFileReviewInput`, `PullRequestReviewInput` |
 | `app/diff_processor.py` | `process_pull_request_diff`: caps files (50) and total patch chars (100,000), sets truncation flags. Not yet called by the webhook |
+| `app/llm_client.py` | `GeminiClient` (sync `httpx`, REST `generateContent`, structured JSON output). Retries 429/500/503 with backoff (honors `Retry-After`), logs tokens per call, maps failures to `LLMClientError` subclasses |
+| `app/llm_review.py` | `review_processed_diff`: packs whole files into chunks (30,000 patch chars), one Gemini call per chunk, validates into `ReviewResult`, retries once with the validation errors, else `LLMReviewError`. Not yet called by the webhook |
+| `app/prompts/*.md` | Prompt text: `review_system.md` (system instruction), `fix_invalid_output.md` (`{errors}` placeholder). Edit these to change the prompt |
 | `app/ai_review_schemas.py` | `Severity`, `Category`, `Finding`, `ReviewResult`: strict schema for LLM output |
 | `app/config.py` | `Settings` (pydantic-settings, reads env and `.env`), cached by `get_settings()` |
 | `app/github_pr_reviewer.py` | CLI: `python -m app.github_pr_reviewer OWNER REPO PR_NUMBER` |
@@ -57,7 +60,9 @@ All tests must pass before every commit.
 - Errors: each module raises its own typed exceptions (see `GitHubClientError`). The router maps
   them to `HTTPException` with a generic `detail`, and logs only the exception type, never secrets or
   tokens.
-- External HTTP is injectable for tests: `GitHubApiClient(transport=httpx.MockTransport(...))`.
+- External HTTP is injectable for tests: `GitHubApiClient(transport=httpx.MockTransport(...))`,
+  `GeminiClient(transport=..., sleep=...)`. Review-step tests use a fake client with a `generate`
+  method.
   Tests never call the real network.
 - Route tests use `fastapi.testclient.TestClient` and `monkeypatch` the router's `get_settings`
   and `GitHubApiClient` with fakes.
