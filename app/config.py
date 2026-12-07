@@ -8,8 +8,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     github_token: SecretStr | None = None
     github_webhook_secret: SecretStr | None = None
-    aws_region: str = "us-east-1"
-    bedrock_model_id: str = "example-model-id"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"
 
     model_config = SettingsConfigDict(
         env_file=".env",

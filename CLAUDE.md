@@ -6,8 +6,18 @@ changed files from the GitHub REST API, and bounds the diff for review.
 Final goal: a hybrid reviewer. Semgrep finds candidate issues, an LLM filters false positives and
 adds its own findings, results are posted as PR review comments, and an eval harness compares
 precision/recall of Semgrep-only, LLM-only and hybrid. Dockerized, CI on GitHub Actions, deployed
-on AWS. The LLM provider is not chosen yet; config has AWS Bedrock placeholders
-(`AWS_REGION`, `BEDROCK_MODEL_ID`). Session plan and status: [PROGRESS.md](PROGRESS.md).
+on AWS. Session plan and status: [PROGRESS.md](PROGRESS.md).
+
+## LLM provider
+
+Google Gemini API, free tier (no billing). Settings: `GEMINI_API_KEY` (`SecretStr`) and
+`GEMINI_MODEL` (default `gemini-3.8-flash`).
+
+- Free-tier limits are low (as of 2026-12, about 5 requests/min and 20 requests/day per project;
+  the current values are on AI Studio's Rate Limits page). Every LLM call must handle HTTP 429
+  (`RESOURCE_EXHAUSTED`) with exponential backoff and a retry cap, and must honor `Retry-After`
+  when the response sends it. After the last retry, fail the review cleanly; never crash the webhook.
+- Tests must mock the LLM. No test may make a real Gemini API call or need `GEMINI_API_KEY`.
 
 ## Architecture
 

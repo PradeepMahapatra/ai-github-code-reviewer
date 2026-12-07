@@ -15,6 +15,9 @@
 
 Tests: 58 passed (55 existing + 3 new).
 
+LLM provider decided (2026-12-07): Google Gemini API, free tier. Config loads `GEMINI_API_KEY` and
+`GEMINI_MODEL` (default `gemini-3.8-flash`). The Bedrock placeholders are removed.
+
 Fixed:
 - `GitHubApiClient.get_changed_files` read only GitHub's default first page (30 files), so larger
   PRs were silently cut. It now requests `per_page=100`, which covers `DiffProcessor`'s 50-file cap.
@@ -23,7 +26,6 @@ Fixed:
 - `requirements.txt` had no trailing newline.
 
 Known weak spots, deferred to the session that owns them:
-- S2: the LLM provider is not chosen. `.env.example` still has Bedrock placeholders.
 - S2: `DiffProcessor` is not wired into the webhook. Files without a patch (binary or too large)
   still take one of the 50 file slots.
 - S4: the `async` webhook handler makes 4 blocking `httpx` calls, which blocks the event loop.
