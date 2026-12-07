@@ -1,0 +1,42 @@
+{
+  "case": "config_upload",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T16:34:38+00:00",
+  "latency_ms": 12791,
+  "llm_calls": 1,
+  "input_tokens": 990,
+  "output_tokens": 72,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001012,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/config_loader.py",
+        "line": 11,
+        "problem": "Detected a possible YAML deserialization vulnerability. `yaml.unsafe_load`, `yaml.Loader`, `yaml.CLoader`, and `yaml.UnsafeLoader` are all known to be unsafe methods of deserializing YAML. An attacker with control over the YAML input could create special YAML input that allows the attacker to run arbitrary Python code. This would allow the attacker to steal files, download and install malware, or otherwise take over the machine. Use `yaml.safe_load` or `yaml.SafeLoader` instead.",
+        "recommendation": "Apply the suggested fix: yaml.load(text, Loader=yaml.Loader)",
+        "confidence": 0.6
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.lang.security.deserialization.avoid-pyyaml-load.avoid-pyyaml-load",
+        "finding": {
+          "severity": "HIGH",
+          "category": "SECURITY",
+          "file": "app/config_loader.py",
+          "line": 11,
+          "problem": "Detected a possible YAML deserialization vulnerability. `yaml.unsafe_load`, `yaml.Loader`, `yaml.CLoader`, and `yaml.UnsafeLoader` are all known to be unsafe methods of deserializing YAML. An attacker with control over the YAML input could create special YAML input that allows the attacker to run arbitrary Python code. This would allow the attacker to steal files, download and install malware, or otherwise take over the machine. Use `yaml.safe_load` or `yaml.SafeLoader` instead.",
+          "recommendation": "Apply the suggested fix: yaml.load(text, Loader=yaml.Loader)",
+          "confidence": 0.6
+        },
+        "is_true_positive": true,
+        "reason": "The function uses yaml.load with yaml.Loader on untrusted text input, which allows arbitrary code execution."
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "case": "product_lookup",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:40:32+00:00",
+  "latency_ms": 1307,
+  "llm_calls": 1,
+  "input_tokens": 573,
+  "output_tokens": 139,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000951,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "MEDIUM",
+        "category": "BUG",
+        "file": "app/products.py",
+        "line": 9,
+        "problem": "The database connection is not closed when a row is found and returned, leading to a resource leak.",
+        "recommendation": "Use a context manager for the connection (e.g. `with sqlite3.connect(DB_PATH) as conn:`) or ensure `conn.close()` is called before returning in both branches.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

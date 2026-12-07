@@ -1,0 +1,27 @@
+{
+  "case": "customer_totals",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:37:44+00:00",
+  "latency_ms": 3484,
+  "llm_calls": 1,
+  "input_tokens": 580,
+  "output_tokens": 120,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000885,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "PERFORMANCE",
+        "file": "app/revenue.py",
+        "line": 8,
+        "problem": "The implementation performs an N+1 query by iterating over all customers and querying orders individually for each customer.",
+        "recommendation": "Use a SQL join and group by query to fetch the customer totals in a single database round-trip.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

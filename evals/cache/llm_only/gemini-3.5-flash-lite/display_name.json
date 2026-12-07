@@ -1,0 +1,27 @@
+{
+  "case": "display_name",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:39:01+00:00",
+  "latency_ms": 1599,
+  "llm_calls": 1,
+  "input_tokens": 549,
+  "output_tokens": 142,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000944,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/profile.py",
+        "line": 8,
+        "problem": "The display_name function assumes find_user(email) will always return a User object. If the user is not found, user is None, leading to an AttributeError when accessing user.first_name.",
+        "recommendation": "Check if user is None before accessing its attributes, and return a fallback string or handle the missing user case appropriately.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

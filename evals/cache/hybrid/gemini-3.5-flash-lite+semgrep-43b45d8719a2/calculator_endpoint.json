@@ -1,0 +1,56 @@
+{
+  "case": "calculator_endpoint",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T16:39:55+00:00",
+  "latency_ms": 12167,
+  "llm_calls": 1,
+  "input_tokens": 1008,
+  "output_tokens": 117,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001195,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/calculator.py",
+        "line": 9,
+        "problem": "Detected user data flowing into eval. This is code injection and should be avoided.",
+        "recommendation": "See Semgrep rule python.flask.security.injection.user-eval.eval-injection.",
+        "confidence": 0.6
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.flask.security.injection.user-eval.eval-injection",
+        "finding": {
+          "severity": "HIGH",
+          "category": "SECURITY",
+          "file": "app/calculator.py",
+          "line": 9,
+          "problem": "Detected user data flowing into eval. This is code injection and should be avoided.",
+          "recommendation": "See Semgrep rule python.flask.security.injection.user-eval.eval-injection.",
+          "confidence": 0.6
+        },
+        "is_true_positive": true,
+        "reason": "Unvalidated JSON input from request body flows directly into eval(), leading to remote code execution."
+      },
+      {
+        "rule_id": "python.lang.security.audit.eval-detected.eval-detected",
+        "finding": {
+          "severity": "MEDIUM",
+          "category": "SECURITY",
+          "file": "app/calculator.py",
+          "line": 9,
+          "problem": "Detected the use of eval(). eval() can be dangerous if used to evaluate dynamic content. If this content can be input from outside the program, this may be a code injection vulnerability. Ensure evaluated content is not definable by external sources.",
+          "recommendation": "See Semgrep rule python.lang.security.audit.eval-detected.eval-detected.",
+          "confidence": 0.3
+        },
+        "is_true_positive": true,
+        "reason": "Unvalidated JSON input from request body flows directly into eval(), leading to remote code execution."
+      }
+    ]
+  }
+}

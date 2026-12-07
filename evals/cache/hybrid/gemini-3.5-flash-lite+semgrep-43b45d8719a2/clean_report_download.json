@@ -1,0 +1,27 @@
+{
+  "case": "clean_report_download",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T16:36:37+00:00",
+  "latency_ms": 11069,
+  "llm_calls": 1,
+  "input_tokens": 810,
+  "output_tokens": 144,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001148,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "CRITICAL",
+        "category": "SECURITY",
+        "file": "app/report_files.py",
+        "line": 12,
+        "problem": "Using request.args.get('name', '') directly in send_from_directory without validation allows path traversal attacks (e.g. ?name=../../etc/passwd).",
+        "recommendation": "Validate that the filename is safe, or use secure filename handling to prevent directory traversal.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

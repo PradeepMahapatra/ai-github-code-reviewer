@@ -1,0 +1,27 @@
+{
+  "case": "median_helper",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:41:50+00:00",
+  "latency_ms": 1113,
+  "llm_calls": 1,
+  "input_tokens": 560,
+  "output_tokens": 138,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000937,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/median.py",
+        "line": 5,
+        "problem": "Division using `/` produces a float in Python, which cannot be used directly as a list index, causing a TypeError when computing the median of an odd-length list.",
+        "recommendation": "Use integer division `//` to compute the middle index, e.g., `middle = len(ordered) // 2`.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

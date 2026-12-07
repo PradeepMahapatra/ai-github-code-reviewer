@@ -1,0 +1,27 @@
+{
+  "case": "moving_average",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:41:12+00:00",
+  "latency_ms": 5980,
+  "llm_calls": 1,
+  "input_tokens": 557,
+  "output_tokens": 157,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001007,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/stats.py",
+        "line": 5,
+        "problem": "The loop range `range(len(values) - window)` excludes valid windows when `len(values) >= window`, specifically omitting the last window where `start = len(values) - window` because `range` is exclusive at the stop boundary.",
+        "recommendation": "Change the range stop to `len(values) - window + 1` so that all valid windows of size `window` are included.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

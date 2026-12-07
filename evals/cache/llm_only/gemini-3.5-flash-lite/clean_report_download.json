@@ -1,0 +1,27 @@
+{
+  "case": "clean_report_download",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:36:26+00:00",
+  "latency_ms": 11017,
+  "llm_calls": 1,
+  "input_tokens": 568,
+  "output_tokens": 144,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000966,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "CRITICAL",
+        "category": "SECURITY",
+        "file": "app/report_files.py",
+        "line": 12,
+        "problem": "Using user-supplied input directly in `send_from_directory` allows path traversal attacks (e.g., passing `name=../../etc/passwd`), enabling arbitrary file read on the server.",
+        "recommendation": "Validate or sanitize the `name` parameter to ensure it does not contain path traversal sequences or restrict it to allowed filenames.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}
