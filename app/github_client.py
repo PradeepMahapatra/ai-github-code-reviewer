@@ -108,40 +108,49 @@ class GitHubApiClient:
             )
 
         payload = self._json_object(response)
-        return PullRequest(
-            number=int(payload["number"]),
-            title=str(payload["title"]),
-            state=str(payload["state"]),
-            head_sha=str(payload["head"]["sha"]),
-        )
+        try:
+            return PullRequest(
+                number=int(payload["number"]),
+                title=str(payload["title"]),
+                state=str(payload["state"]),
+                head_sha=str(payload["head"]["sha"]),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GitHubApiError(
+                response.status_code, "Unexpected pull request response"
+            ) from exc
 
     def get_changed_files(
         self, owner: str, repository: str, number: int
     ) -> list[ChangedFile]:
         self._ensure_repository(owner, repository)
+        # shortcut: first page only (100 files, above DiffProcessor's 50-file cap),
+        # follow Link headers if that cap grows
         response = self._request(
-            "GET", f"/repos/{owner}/{repository}/pulls/{number}/files"
+            "GET", f"/repos/{owner}/{repository}/pulls/{number}/files?per_page=100"
         )
         if response.status_code == 404:
             raise PullRequestNotFoundError(
                 f"Pull Request #{number} was not found in {owner}/{repository}"
             )
 
-        payload = response.json()
-        if not isinstance(payload, list):
-            raise GitHubApiError(response.status_code, "Unexpected files response")
-
-        return [
-            ChangedFile(
-                filename=str(file_data["filename"]),
-                status=str(file_data["status"]),
-                additions=int(file_data["additions"]),
-                deletions=int(file_data["deletions"]),
-                changes=int(file_data["changes"]),
-                patch=file_data.get("patch"),
-            )
-            for file_data in payload
-        ]
+        try:
+            payload = response.json()
+            if not isinstance(payload, list):
+                raise ValueError("files response is not a list")
+            return [
+                ChangedFile(
+                    filename=str(file_data["filename"]),
+                    status=str(file_data["status"]),
+                    additions=int(file_data["additions"]),
+                    deletions=int(file_data["deletions"]),
+                    changes=int(file_data["changes"]),
+                    patch=file_data.get("patch"),
+                )
+                for file_data in payload
+            ]
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise GitHubApiError(response.status_code, "Unexpected files response") from exc
 
     def _ensure_repository(self, owner: str, repository: str) -> None:
         response = self._request("GET", f"/repos/{owner}/{repository}")
@@ -166,7 +175,10 @@ class GitHubApiClient:
 
     @staticmethod
     def _json_object(response: httpx.Response) -> dict[str, Any]:
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
         if not isinstance(payload, dict):
             raise GitHubApiError(response.status_code, "Unexpected pull request response")
         return payload

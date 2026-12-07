@@ -144,6 +144,42 @@ class GitHubApiClientTests(unittest.TestCase):
             with self.assertRaises(GitHubTimeoutError):
                 client.get_pull_request("octo", "demo", 42)
 
+    def test_changed_files_requests_full_page(self) -> None:
+        paths: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            paths.append(str(request.url))
+            return httpx.Response(200, json=[] if "/files" in request.url.path else {})
+
+        client = GitHubApiClient(token="test-token", transport=httpx.MockTransport(handler))
+        with client:
+            client.get_changed_files("octo", "demo", 42)
+
+        self.assertIn("per_page=100", paths[-1])
+
+    def test_pull_request_missing_fields_raises_api_error(self) -> None:
+        client = self.make_client(
+            [
+                httpx.Response(200, json={"full_name": "octo/demo"}),
+                httpx.Response(200, json={"number": 42, "title": "t", "state": "open"}),
+            ]
+        )
+        with client:
+            with self.assertRaises(GitHubApiError):
+                client.get_pull_request("octo", "demo", 42)
+
+    def test_changed_files_malformed_response_raises_api_error(self) -> None:
+        for body in (b"not json", b'[{"filename": "a.py"}]', b'["a.py"]'):
+            client = self.make_client(
+                [
+                    httpx.Response(200, json={"full_name": "octo/demo"}),
+                    httpx.Response(200, content=body),
+                ]
+            )
+            with client, self.subTest(body=body):
+                with self.assertRaises(GitHubApiError):
+                    client.get_changed_files("octo", "demo", 42)
+
 
 if __name__ == "__main__":
     unittest.main()
