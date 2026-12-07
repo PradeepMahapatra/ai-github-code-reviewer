@@ -1,0 +1,27 @@
+{
+  "case": "shipment_notification",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:59:16+00:00",
+  "latency_ms": 1446,
+  "llm_calls": 1,
+  "input_tokens": 584,
+  "output_tokens": 118,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.00088,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/notifications.py",
+        "line": 12,
+        "problem": "notify_shipment catches all exceptions during mail sending and unconditionally returns True, meaning callers will never know if the notification failed.",
+        "recommendation": "Return False inside the except block instead of swallowing the error and returning True.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "case": "geocode_cache",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T17:07:27+00:00",
+  "latency_ms": 10129,
+  "llm_calls": 1,
+  "input_tokens": 805,
+  "output_tokens": 135,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.00111,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "PERFORMANCE",
+        "file": "app/addresses.py",
+        "line": 3,
+        "problem": "The cache dictionary `_RESULTS` grows unbounded with every unique query string, leading to a memory leak in long-running processes.",
+        "recommendation": "Use a bounded cache implementation such as `functools.lru_cache` or a cache with an eviction policy.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

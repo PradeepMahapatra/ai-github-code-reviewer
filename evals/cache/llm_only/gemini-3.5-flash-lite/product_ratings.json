@@ -1,0 +1,27 @@
+{
+  "case": "product_ratings",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T17:36:28+00:00",
+  "latency_ms": 6793,
+  "llm_calls": 1,
+  "input_tokens": 549,
+  "output_tokens": 118,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000854,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/ratings.py",
+        "line": 2,
+        "problem": "Calling average_rating with an empty list will cause a ZeroDivisionError because len(ratings) is 0.",
+        "recommendation": "Check if ratings is empty and return 0.0 or a default value before performing division.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

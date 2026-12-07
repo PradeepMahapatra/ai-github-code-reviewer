@@ -1,0 +1,27 @@
+{
+  "case": "subscription_expiry",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T17:35:45+00:00",
+  "latency_ms": 9638,
+  "llm_calls": 1,
+  "input_tokens": 524,
+  "output_tokens": 129,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000877,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/subscriptions.py",
+        "line": 10,
+        "problem": "Comparing a timezone-aware datetime (subscription.expires_at) with a naive local datetime (datetime.now()) will raise a TypeError in Python.",
+        "recommendation": "Use datetime.now(timezone.utc) or datetime.utcnow() to ensure both datetimes are timezone-aware.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

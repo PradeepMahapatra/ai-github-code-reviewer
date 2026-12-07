@@ -1,0 +1,27 @@
+{
+  "case": "pagination",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T17:12:21+00:00",
+  "latency_ms": 4234,
+  "llm_calls": 1,
+  "input_tokens": 608,
+  "output_tokens": 130,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000944,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/paging.py",
+        "line": 14,
+        "problem": "Python slicing is exclusive of the end index, but 'end' is computed as 'start + size - 1', which omits the last item of the requested page.",
+        "recommendation": "Change 'end = start + size - 1' to 'end = start + size'.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

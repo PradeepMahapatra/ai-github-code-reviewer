@@ -1,0 +1,27 @@
+{
+  "case": "thread_safe_counter",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:59:44+00:00",
+  "latency_ms": 3028,
+  "llm_calls": 1,
+  "input_tokens": 610,
+  "output_tokens": 130,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000945,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/counter.py",
+        "line": 10,
+        "problem": "If ValueError is raised when amount < 1, the lock is acquired and never released, causing a deadlock for subsequent calls on this counter.",
+        "recommendation": "Use a context manager (`with self._lock:`) or a try/finally block to ensure the lock is always released.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

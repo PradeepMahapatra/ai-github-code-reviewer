@@ -1,0 +1,42 @@
+{
+  "case": "inventory_client",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-07T17:02:16+00:00",
+  "latency_ms": 14154,
+  "llm_calls": 1,
+  "input_tokens": 984,
+  "output_tokens": 71,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001004,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/clients/inventory.py",
+        "line": 8,
+        "problem": "Certificate verification has been explicitly disabled. This permits insecure connections to insecure servers. Re-enable certification validation.",
+        "recommendation": "Apply the suggested fix: requests.get(INVENTORY_URL, headers=headers, timeout=10, verify=True)",
+        "confidence": 0.3
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.requests.security.disabled-cert-validation.disabled-cert-validation",
+        "finding": {
+          "severity": "HIGH",
+          "category": "SECURITY",
+          "file": "app/clients/inventory.py",
+          "line": 8,
+          "problem": "Certificate verification has been explicitly disabled. This permits insecure connections to insecure servers. Re-enable certification validation.",
+          "recommendation": "Apply the suggested fix: requests.get(INVENTORY_URL, headers=headers, timeout=10, verify=True)",
+          "confidence": 0.3
+        },
+        "is_true_positive": true,
+        "reason": "The code uses verify=False in requests.get, disabling SSL/TLS certificate validation for internal requests."
+      }
+    ]
+  }
+}

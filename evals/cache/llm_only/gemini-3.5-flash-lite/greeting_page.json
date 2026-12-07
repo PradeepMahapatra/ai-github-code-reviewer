@@ -1,0 +1,27 @@
+{
+  "case": "greeting_page",
+  "mode": "llm_only",
+  "key": "gemini-3.5-flash-lite",
+  "created_at": "2026-12-07T16:58:39+00:00",
+  "latency_ms": 15904,
+  "llm_calls": 1,
+  "input_tokens": 543,
+  "output_tokens": 141,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.000936,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/greeting.py",
+        "line": 9,
+        "problem": "Server-Side Template Injection (SSTI) vulnerability via unescaped user input 'name' passed directly into render_template_string.",
+        "recommendation": "Pass the user input as a template context variable instead of formatting it into the template string: render_template_string('<h1>Hello {{ name }}!</h1>', name=name).",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}
