@@ -1,0 +1,5 @@
+# Allowlist: only what the image needs. Keeps .env, the Semgrep rules, evals and .venv out.
+*
+!app/
+!requirements.txt
+**/__pycache__

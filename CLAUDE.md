@@ -72,11 +72,23 @@ storage that is wiped on redeploy (S7).
 
 ```bash
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime pins + pytest + ruff
+ruff check .
 python -m pytest
 ```
 
-All tests must pass before every commit.
+All tests and `ruff check .` must pass before every commit; CI runs both.
+
+## Docker and CI
+
+- `requirements.txt` holds pinned runtime packages only; `requirements-dev.txt` adds pytest and ruff.
+  Bump a pin only after the tests pass with the new version.
+- `docker compose up --build` runs the service on port 8000 with `.env`, the review DB in the
+  `reviews-data` volume, and `./semgrep_rules` mounted read-only at `/app/semgrep_rules`.
+- The image never contains the Semgrep ruleset (license) or `.env`: `.dockerignore` is an allowlist.
+  Semgrep 1.188.0 lives in its own venv at `/opt/semgrep`. The container runs as uid 10001.
+- `.github/workflows/ci.yml`: lint + tests on every push and PR, then a Docker build. Pushes to
+  `main` publish `ghcr.io/pradeepmahapatra/ai-github-code-reviewer:latest` and `:sha-<commit>`.
 
 ## Run the eval
 

@@ -1,5 +1,7 @@
 # AI GitHub Code Reviewer
 
+[![CI](https://github.com/PradeepMahapatra/ai-github-code-reviewer/actions/workflows/ci.yml/badge.svg)](https://github.com/PradeepMahapatra/ai-github-code-reviewer/actions/workflows/ci.yml)
+
 AI GitHub Code Reviewer will provide automated analysis of GitHub pull requests to identify code quality issues, potential bugs, and actionable improvements. The project will be expanded incrementally with application logic and integrations in later development chunks.
 
 ## Current Status
@@ -43,4 +45,14 @@ Run the unit tests with:
 
 ```bash
 python -m pytest
+```
+
+## Run with Docker
+
+Fill in `.env` (copy `.env.example`), make sure `semgrep_rules/default.yml` exists (see CLAUDE.md),
+then:
+
+```bash
+docker compose up --build
+curl localhost:8000/health
 ```

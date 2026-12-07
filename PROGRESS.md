@@ -8,8 +8,35 @@
 - [x] S3 Semgrep hybrid
 - [x] S4 GitHub posting + async + caching
 - [x] S5 eval harness (llm_only and hybrid results still pending: Gemini answered 503)
-- [ ] S6 Docker + CI
+- [x] S6 Docker + CI (image build not yet run locally: no Docker in the build environment)
 - [ ] S7 AWS deploy + README
+
+## S6 log (2026-12-07)
+
+Tests: 135 passed on Linux, Python 3.13. `ruff check .` passes.
+
+Done:
+- `requirements.txt` now pins runtime packages only (fastapi 0.165.2, httpx 0.29.0, pydantic 2.14.4,
+  pydantic-settings 2.16.4, uvicorn 0.56.0). `requirements-dev.txt` adds pytest 9.2.0 and ruff 0.14.5.
+  This fixes "pytest ships as a runtime dependency" from the S1 notes.
+- `ruff.toml`: line length 100, excludes `evals/dataset/` (seeded bugs on purpose). Removed one unused
+  import in `tests/test_evals.py`.
+- `Dockerfile`: two stages on `python:3.13-slim`. The app and Semgrep 1.188.0 get separate venvs.
+  Runs as uid 10001, `DATABASE_PATH=/data/reviews.db`, HEALTHCHECK on `/health` using the stdlib.
+- `.dockerignore` is an allowlist (`app/`, `requirements.txt`), so `.env`, the licensed Semgrep rules,
+  evals and `.venv` never enter the image.
+- `docker-compose.yml`: one service; `.env` via `env_file`, SQLite in the `reviews-data` volume, and
+  `./semgrep_rules` mounted read-only. SQLite needs no separate database container.
+- `.github/workflows/ci.yml`: ruff + pytest on push/PR, then a Docker build; pushes to `main` publish
+  to GHCR (lowercase name; `packages: write` only in that job). README has the CI badge.
+
+Not verified yet:
+- The image has not been built: no Docker here. Run `docker compose up --build` and
+  `curl localhost:8000/health` on a machine with Docker Desktop.
+- CI has not run: nothing is pushed. The first push to `main` runs it and creates the GHCR package,
+  which starts private; S7 must log in to GHCR on the server or make the package public.
+- In CI, Semgrep is not installed and the tests do not need it. Inside the container, Semgrep needs
+  the mounted ruleset; without it a review in `semgrep_only`/`hybrid` mode fails with a SemgrepError.
 
 ## S5 log (2026-12-07)
 

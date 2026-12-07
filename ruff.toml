@@ -1,0 +1,4 @@
+line-length = 100
+target-version = "py313"
+# Seeded bugs on purpose: the eval dataset must not be "fixed" by the linter.
+extend-exclude = ["evals/dataset"]

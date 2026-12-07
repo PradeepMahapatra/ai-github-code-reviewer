@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    image: ai-github-code-reviewer:local
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/reviews.db
+    ports:
+      - "8000:8000"
+    volumes:
+      # Pinned Semgrep ruleset, kept out of the image for licensing reasons.
+      - ./semgrep_rules:/app/semgrep_rules:ro
+      # Review history (SQLite) survives container restarts.
+      - reviews-data:/data
+    restart: unless-stopped
+
+volumes:
+  reviews-data:

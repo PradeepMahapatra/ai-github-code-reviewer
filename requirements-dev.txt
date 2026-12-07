@@ -1,0 +1,4 @@
+# Test and lint tools; not installed in the Docker image.
+-r requirements.txt
+pytest==9.2.0
+ruff==0.14.5
