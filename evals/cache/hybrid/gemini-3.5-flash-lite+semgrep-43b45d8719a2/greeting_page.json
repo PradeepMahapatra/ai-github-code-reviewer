@@ -1,0 +1,70 @@
+{
+  "case": "greeting_page",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T05:56:38+00:00",
+  "latency_ms": 17019,
+  "llm_calls": 1,
+  "input_tokens": 1380,
+  "output_tokens": 252,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.00198,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "MEDIUM",
+        "category": "SECURITY",
+        "file": "app/greeting.py",
+        "line": 9,
+        "problem": "User input from request.args is formatted into an f-string and passed directly to render_template_string, allowing Server-Side Template Injection (SSTI). (Semgrep rule `python.flask.security.audit.render-template-string.render-template-string`)",
+        "recommendation": "Pass the user input as a template variable instead of formatting it into the template string: render_template_string('<h1>Hello {{ name }}!</h1>', name=name).",
+        "confidence": 0.8
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.flask.security.audit.render-template-string.render-template-string",
+        "finding": {
+          "severity": "MEDIUM",
+          "category": "SECURITY",
+          "file": "app/greeting.py",
+          "line": 9,
+          "problem": "Found a template created with string formatting. This is susceptible to server-side template injection and cross-site scripting attacks.",
+          "recommendation": "See Semgrep rule python.flask.security.audit.render-template-string.render-template-string.",
+          "confidence": 0.3
+        },
+        "is_true_positive": true,
+        "reason": "User input from request.args is formatted into an f-string and passed directly to render_template_string, allowing Server-Side Template Injection (SSTI)."
+      },
+      {
+        "rule_id": "python.django.security.injection.raw-html-format.raw-html-format",
+        "finding": {
+          "severity": "MEDIUM",
+          "category": "SECURITY",
+          "file": "app/greeting.py",
+          "line": 9,
+          "problem": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`django.shortcuts.render`) which will safely render HTML instead.",
+          "recommendation": "See Semgrep rule python.django.security.injection.raw-html-format.raw-html-format.",
+          "confidence": 0.6
+        },
+        "is_true_positive": false,
+        "reason": "This is a Flask application, not Django, so the Django rule is not applicable here."
+      },
+      {
+        "rule_id": "python.flask.security.injection.raw-html-concat.raw-html-format",
+        "finding": {
+          "severity": "MEDIUM",
+          "category": "SECURITY",
+          "file": "app/greeting.py",
+          "line": 9,
+          "problem": "Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. Otherwise, use templates (`flask.render_template`) which will safely render HTML instead.",
+          "recommendation": "See Semgrep rule python.flask.security.injection.raw-html-concat.raw-html-format.",
+          "confidence": 0.6
+        },
+        "is_true_positive": false,
+        "reason": "The raw HTML concatenation/format rule overlaps with the render-template-string rule, but the primary underlying vulnerability is SSTI via render_template_string."
+      }
+    ]
+  }
+}

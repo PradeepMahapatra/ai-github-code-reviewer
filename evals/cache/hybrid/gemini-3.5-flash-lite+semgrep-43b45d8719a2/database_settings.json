@@ -1,0 +1,27 @@
+{
+  "case": "database_settings",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T05:58:28+00:00",
+  "latency_ms": 10470,
+  "llm_calls": 1,
+  "input_tokens": 885,
+  "output_tokens": 124,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001129,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "CRITICAL",
+        "category": "SECURITY",
+        "file": "app/settings.py",
+        "line": 5,
+        "problem": "Hardcoded database credentials (username and password) are exposed in source code.",
+        "recommendation": "Load the DATABASE_URL from an environment variable, e.g., os.environ[\"DATABASE_URL\"].",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

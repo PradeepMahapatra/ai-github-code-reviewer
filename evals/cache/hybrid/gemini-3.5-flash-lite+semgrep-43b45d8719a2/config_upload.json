@@ -1,0 +1,42 @@
+{
+  "case": "config_upload",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T05:52:34+00:00",
+  "latency_ms": 10094,
+  "llm_calls": 1,
+  "input_tokens": 1094,
+  "output_tokens": 98,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001188,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/config_loader.py",
+        "line": 11,
+        "problem": "Using yaml.load with yaml.Loader allows arbitrary code execution when parsing untrusted input. (Semgrep rule `python.lang.security.deserialization.avoid-pyyaml-load.avoid-pyyaml-load`)",
+        "recommendation": "Use yaml.safe_load(text) instead of yaml.load(text, Loader=yaml.Loader).",
+        "confidence": 0.8
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.lang.security.deserialization.avoid-pyyaml-load.avoid-pyyaml-load",
+        "finding": {
+          "severity": "HIGH",
+          "category": "SECURITY",
+          "file": "app/config_loader.py",
+          "line": 11,
+          "problem": "Detected a possible YAML deserialization vulnerability. `yaml.unsafe_load`, `yaml.Loader`, `yaml.CLoader`, and `yaml.UnsafeLoader` are all known to be unsafe methods of deserializing YAML. An attacker with control over the YAML input could create special YAML input that allows the attacker to run arbitrary Python code. This would allow the attacker to steal files, download and install malware, or otherwise take over the machine. Use `yaml.safe_load` or `yaml.SafeLoader` instead.",
+          "recommendation": "Apply the suggested fix: yaml.load(text, Loader=yaml.Loader)",
+          "confidence": 0.6
+        },
+        "is_true_positive": true,
+        "reason": "Using yaml.load with yaml.Loader allows arbitrary code execution when parsing untrusted input."
+      }
+    ]
+  }
+}

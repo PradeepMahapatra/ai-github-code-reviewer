@@ -1,0 +1,56 @@
+{
+  "case": "sales_by_region",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T06:00:23+00:00",
+  "latency_ms": 19250,
+  "llm_calls": 1,
+  "input_tokens": 1248,
+  "output_tokens": 152,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001506,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "MEDIUM",
+        "category": "SECURITY",
+        "file": "app/reports.py",
+        "line": 7,
+        "problem": "The region parameter is directly interpolated into the SQL string using string formatting, allowing SQL injection. (Semgrep rule `python.lang.security.audit.formatted-sql-query.formatted-sql-query`)",
+        "recommendation": "Use a parameterized query: cur.execute(\"SELECT day, total FROM sales WHERE region = %s ORDER BY day\", (region,))",
+        "confidence": 0.8
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+        "finding": {
+          "severity": "MEDIUM",
+          "category": "SECURITY",
+          "file": "app/reports.py",
+          "line": 7,
+          "problem": "Detected possible formatted SQL query. Use parameterized queries instead.",
+          "recommendation": "See Semgrep rule python.lang.security.audit.formatted-sql-query.formatted-sql-query.",
+          "confidence": 0.3
+        },
+        "is_true_positive": true,
+        "reason": "The region parameter is directly interpolated into the SQL string using string formatting, allowing SQL injection."
+      },
+      {
+        "rule_id": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+        "finding": {
+          "severity": "HIGH",
+          "category": "SECURITY",
+          "file": "app/reports.py",
+          "line": 7,
+          "problem": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option.",
+          "recommendation": "See Semgrep rule python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query.",
+          "confidence": 0.3
+        },
+        "is_true_positive": false,
+        "reason": "This is a psycopg connection, not SQLAlchemy, so the SQLAlchemy rule does not apply."
+      }
+    ]
+  }
+}

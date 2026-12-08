@@ -1,0 +1,27 @@
+{
+  "case": "thumbnails",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T06:02:23+00:00",
+  "latency_ms": 20887,
+  "llm_calls": 1,
+  "input_tokens": 912,
+  "output_tokens": 142,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001216,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "CRITICAL",
+        "category": "SECURITY",
+        "file": "app/images.py",
+        "line": 9,
+        "problem": "Using os.system with unsanitized user-supplied input allows arbitrary command injection via the filename parameter.",
+        "recommendation": "Use a safe subprocess call with a list of arguments (e.g. subprocess.run(['convert', ...])) or a dedicated image processing library like Pillow instead of invoking shell commands.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

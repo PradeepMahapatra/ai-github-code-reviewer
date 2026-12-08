@@ -1,0 +1,27 @@
+{
+  "case": "median_helper",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T05:56:18+00:00",
+  "latency_ms": 12921,
+  "llm_calls": 1,
+  "input_tokens": 906,
+  "output_tokens": 136,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.00119,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/median.py",
+        "line": 5,
+        "problem": "Division using `/` produces a float in Python 3, but list indices must be integers. This causes a TypeError when indexing `ordered[middle]` on lists with an odd length.",
+        "recommendation": "Use integer division `middle = len(ordered) // 2` instead.",
+        "confidence": 1.0
+      }
+    ],
+    "triage": []
+  }
+}

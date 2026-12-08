@@ -1,0 +1,42 @@
+{
+  "case": "orders_sorting",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T06:03:26+00:00",
+  "latency_ms": 14811,
+  "llm_calls": 1,
+  "input_tokens": 1153,
+  "output_tokens": 106,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001262,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "SECURITY",
+        "file": "app/orders.py",
+        "line": 13,
+        "problem": "Directly concatenating the `sort_column` string into the SQL query allows SQL injection if unvalidated user input is passed as the sorting column. (Semgrep rule `python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text`)",
+        "recommendation": "Validate `sort_column` against a whitelist of allowed column names before constructing the query.",
+        "confidence": 0.8
+      }
+    ],
+    "triage": [
+      {
+        "rule_id": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text",
+        "finding": {
+          "severity": "HIGH",
+          "category": "SECURITY",
+          "file": "app/orders.py",
+          "line": 13,
+          "problem": "sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means that the usual SQL injection protections are not applied and this function is vulnerable to SQL injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`, etc.) to construct SQL.",
+          "recommendation": "See Semgrep rule python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text.",
+          "confidence": 0.6
+        },
+        "is_true_positive": true,
+        "reason": "Directly concatenating the `sort_column` string into the SQL query allows SQL injection if unvalidated user input is passed as the sorting column."
+      }
+    ]
+  }
+}

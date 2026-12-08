@@ -1,0 +1,27 @@
+{
+  "case": "display_name",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T05:54:40+00:00",
+  "latency_ms": 18496,
+  "llm_calls": 1,
+  "input_tokens": 895,
+  "output_tokens": 146,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001219,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "BUG",
+        "file": "app/profile.py",
+        "line": 10,
+        "problem": "The function display_name calls find_user(email) which can return None if the user is not found, leading to an unhandled AttributeError when accessing user.first_name.",
+        "recommendation": "Check if user is None before accessing its attributes, or return a fallback string such as the email or 'Unknown'.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "case": "error_log_counter",
+  "mode": "hybrid",
+  "key": "gemini-3.5-flash-lite+semgrep-43b45d8719a2",
+  "created_at": "2026-12-08T06:01:25+00:00",
+  "latency_ms": 26248,
+  "llm_calls": 1,
+  "input_tokens": 905,
+  "output_tokens": 136,
+  "thinking_tokens": 0,
+  "estimated_cost_usd": 0.001189,
+  "error": null,
+  "outcome": {
+    "findings": [
+      {
+        "severity": "MEDIUM",
+        "category": "BUG",
+        "file": "app/log_stats.py",
+        "line": 7,
+        "problem": "File handle is opened using open() without being explicitly closed or used within a context manager, causing a file descriptor leak.",
+        "recommendation": "Use a 'with open(path, encoding=\"utf-8\") as handle:' context manager to ensure files are closed properly.",
+        "confidence": 0.95
+      }
+    ],
+    "triage": []
+  }
+}
