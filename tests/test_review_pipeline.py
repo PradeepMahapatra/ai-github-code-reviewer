@@ -180,7 +180,8 @@ def test_hybrid_filters_false_positives_adds_llm_findings_and_dedupes() -> None:
         [
             {
                 "triage": [
-                    {"id": 0, "is_true_positive": True, "reason": "x is user input"},
+                    {"id": 0, "is_true_positive": True, "reason": "x is user input",
+                     "recommendation": "use ast.literal_eval"},
                     {"id": 1, "is_true_positive": False, "reason": "constant value"},
                 ],
                 "findings": [as_json(duplicate_of_true_hit), as_json(new_bug)],
@@ -196,7 +197,15 @@ def test_hybrid_filters_false_positives_adds_llm_findings_and_dedupes() -> None:
     assert "[id=0] app/a.py:2-2 rule=true-hit" in call["text"]
     assert "    2 | eval(x)" in call["text"]
     assert "false-hit" in call["text"] and "unchanged" not in call["text"]
-    assert [f.problem for f in result.findings] == ["semgrep true-hit", "llm-only bug"]
+    assert [f.problem for f in result.findings] == [
+        "x is user input (Semgrep rule `true-hit`)",
+        "llm-only bug",
+    ]
+    # The confirmed candidate carries the LLM's fix and at least the confirmed confidence.
+    assert result.findings[0].recommendation == "use ast.literal_eval"
+    assert result.findings[0].confidence == 0.8
+    # Triage keeps Semgrep's original finding for the summary and for evals.
+    assert result.triage[0].finding.problem == "semgrep true-hit"
     assert [(t.rule_id, t.is_true_positive, t.reason) for t in result.triage] == [
         ("true-hit", True, "x is user input"),
         ("false-hit", False, "constant value"),
@@ -212,6 +221,25 @@ def test_hybrid_keeps_candidate_without_verdict() -> None:
 
     assert [f.problem for f in result.findings] == ["semgrep eval-detected"]
     assert [(t.is_true_positive, t.reason) for t in result.triage] == [(None, None)]
+
+
+def test_hybrid_confirmed_without_recommendation_keeps_rule_fix_and_higher_confidence() -> None:
+    confident = SemgrepCandidate(
+        finding=finding(2, confidence=0.9, problem="semgrep eval-detected"),
+        rule_id="eval-detected",
+        end_line=2,
+        context="    2 | eval(x)",
+    )
+    semgrep = FakeSemgrep([confident])
+    gemini = FakeGemini(
+        [{"triage": [{"id": 0, "is_true_positive": True, "reason": "x is user input"}],
+          "findings": []}]
+    )
+
+    result = run_review(make_diff(), "hybrid", FakeGitHub(), gemini, semgrep_runner=semgrep)
+
+    assert result.findings[0].recommendation == "fix it"
+    assert result.findings[0].confidence == 0.9
 
 
 @pytest.mark.parametrize("mode", ["llm_only", "hybrid"])

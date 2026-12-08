@@ -11,6 +11,27 @@
 - [x] S6 Docker + CI (image build not yet run locally: no Docker in the build environment)
 - [ ] S7 AWS deploy + README
 
+## Live test + hybrid comment fix (2026-12-08)
+
+Live test on `PradeepMahapatra/ai-review-playground` PR #1 (Cloudflare quick tunnel, local uvicorn):
+- Webhook ping reached the server and passed the signature check (`{"status":"ignored","event":"ping"}`).
+- `semgrep_only`: review posted with 2 inline comments on the right lines (SECRET_KEY line 7, f-string
+  SQL line 14). First real run of GitHub posting.
+- `hybrid` (real Gemini, gemini-3.5-flash-lite): review posted; triage "4 confirmed, 2 false positive".
+
+Problem found: confirmed Semgrep matches were posted with Semgrep's generic text. On a Flask/sqlite3
+file the SQL comment said "use Django QuerySets", with confidence 0.3 on a HIGH secret.
+
+Fix:
+- `CandidateVerdict.recommendation` (optional): the LLM's fix for this code. The triage prompt asks
+  for a reason written as the reviewer's problem statement plus a fix in the code's own libraries.
+- `llm_review.confirmed_finding`: a confirmed match is posted with the LLM's reason (naming the
+  Semgrep rule), its recommendation (rule advice as fallback), and confidence of at least 0.8.
+  `TriageDecision.finding` keeps Semgrep's original finding.
+- Tests: 136 passed. The hybrid eval cache was deleted because the prompt changed; rerun
+  `python -m evals.run --max-calls 50`. Matching uses file/category/line, so the numbers should move
+  only if the new prompt changes which matches the LLM confirms.
+
 ## S6 log (2026-12-07)
 
 Tests: 135 passed on Linux, Python 3.13. `ruff check .` passes.

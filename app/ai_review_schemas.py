@@ -52,11 +52,13 @@ class CandidateVerdict(BaseModel):
     id: int = Field(ge=0)
     is_true_positive: bool
     reason: str = Field(min_length=1)
+    # Fix written for this code (its framework and libraries); replaces the rule's generic advice.
+    recommendation: str | None = None
 
-    @field_validator("reason")
+    @field_validator("reason", "recommendation")
     @classmethod
-    def reject_blank_reason(cls, value: str) -> str:
-        if not value.strip():
+    def reject_blank_text(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
             raise ValueError("must not be blank")
         return value
 

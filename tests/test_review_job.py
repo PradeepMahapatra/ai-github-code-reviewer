@@ -161,7 +161,9 @@ def test_hybrid_review_is_posted_and_recorded(setup) -> None:
     assert [(c["path"], c["line"], c["side"]) for c in review["comments"]] == [
         ("app/a.py", 2, "RIGHT")
     ]
-    assert "semgrep: eval on input" in review["comments"][0]["body"]
+    # A confirmed Semgrep match is posted with the LLM's explanation, naming the rule.
+    body = review["comments"][0]["body"]
+    assert "x comes from the request (Semgrep rule `eval-detected`)" in body
     assert "`app/a.py:10`" in review["body"] and "llm: off-by-one" in review["body"]
     assert "**confirmed** `eval-detected`" in review["body"]
     assert len(gemini_requests) == 1

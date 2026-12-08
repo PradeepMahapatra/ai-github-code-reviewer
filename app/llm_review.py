@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from app.ai_review_schemas import (
+    CandidateVerdict,
     Finding,
     HybridReviewResult,
     ReviewOutcome,
@@ -138,9 +139,26 @@ def review_with_candidates(
                 verdict.reason,
             )
             if verdict.is_true_positive:
-                confirmed.append(candidate.finding)
+                confirmed.append(confirmed_finding(candidate, verdict))
         extra.extend(result.findings)
     return ReviewOutcome(findings=confirmed + extra, triage=triage)
+
+
+# Semgrep's own confidence rates the rule in general; a match the LLM has checked in context
+# is confirmed by two independent methods, so it is posted with at least this confidence.
+CONFIRMED_MIN_CONFIDENCE = 0.8
+
+
+def confirmed_finding(candidate: SemgrepCandidate, verdict: CandidateVerdict) -> Finding:
+    """The candidate's finding, explained for this code by the LLM's reason and fix."""
+    original = candidate.finding
+    return original.model_copy(
+        update={
+            "problem": f"{verdict.reason} (Semgrep rule `{candidate.rule_id}`)",
+            "recommendation": verdict.recommendation or original.recommendation,
+            "confidence": max(original.confidence, CONFIRMED_MIN_CONFIDENCE),
+        }
+    )
 
 
 def render_candidates(candidates: dict[int, SemgrepCandidate]) -> str:
