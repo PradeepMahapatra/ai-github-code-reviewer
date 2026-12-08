@@ -13,6 +13,8 @@ class PullRequestEvent(BaseModel):
     pull_request_title: str = Field(min_length=1)
     action: str = Field(min_length=1)
     head_commit_sha: str = Field(min_length=1)
+    # Set only for GitHub App webhooks; names the installation to get a token for.
+    installation_id: int | None = None
 
 
 def parse_pull_request_event(payload: Mapping[str, Any]) -> PullRequestEvent:
@@ -33,6 +35,14 @@ def parse_pull_request_event(payload: Mapping[str, Any]) -> PullRequestEvent:
             pull_request_title=pull_request["title"],
             action=payload["action"],
             head_commit_sha=pull_request["head"]["sha"],
+            installation_id=_installation_id(payload),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("Missing required pull request payload fields") from exc
+
+
+def _installation_id(payload: Mapping[str, Any]) -> int | None:
+    installation = payload.get("installation")
+    if isinstance(installation, Mapping) and isinstance(installation.get("id"), int):
+        return installation["id"]
+    return None

@@ -79,6 +79,23 @@ python -m pytest
 
 All tests and `ruff check .` must pass before every commit; CI runs both.
 
+## GitHub auth
+
+- GitHub App mode when `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY_PATH` are both set:
+  `app/github_app.py` signs an RS256 JWT (9 min) and exchanges it for an installation token
+  (1 h, cached per installation, renewed 5 min early). The installation id comes from the webhook.
+- Otherwise `GITHUB_TOKEN` (a personal token) is used: fine for local tests, not for other users' repos.
+- Private keys (`*.pem`) are git-ignored. In production the key is mounted read-only at
+  `/run/secrets/github-app.pem`, owned by the container user (uid 10001), mode 400.
+
+## Deploy (S7)
+
+- `deploy/terraform`: one t3.micro in ap-south-1 (standard CPU credits), Elastic IP, SSH from the
+  deployer's IP only. Hostname `<ip-with-dashes>.sslip.io`; Caddy gets the certificate.
+- `deploy/deploy.sh <ip>` copies compose, Caddyfile, ruleset, `deploy/.env.production` and
+  `deploy/github-app.pem`, then pulls the GHCR image and restarts. The GHCR package must be public.
+- Terraform state is local and git-ignored; `terraform destroy` removes everything.
+
 ## Docker and CI
 
 - `requirements.txt` holds pinned runtime packages only; `requirements-dev.txt` adds pytest and ruff.

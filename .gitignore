@@ -42,3 +42,5 @@ build/
 *.tfstate
 *.tfstate.*
 *.tfplan
+# GitHub App private keys
+*.pem

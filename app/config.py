@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     github_token: SecretStr | None = None
     github_webhook_secret: SecretStr | None = None
+    # GitHub App mode: both set. Otherwise GITHUB_TOKEN (a personal token) is used.
+    github_app_id: str | None = None
+    github_app_private_key_path: str | None = None
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
     # Paid-tier list prices (USD per 1M tokens), used only for the cost estimate. Gemini 3.8 Flash

@@ -9,7 +9,17 @@
 - [x] S4 GitHub posting + async + caching
 - [x] S5 eval harness (llm_only and hybrid results still pending: Gemini answered 503)
 - [x] S6 Docker + CI (image build not yet run locally: no Docker in the build environment)
-- [ ] S7 AWS deploy + README
+- [ ] S7 AWS deploy + README (deploy files and GitHub App auth done; waiting for AWS account verification)
+
+## S7 part 1: deploy files + GitHub App auth (2026-12-08)
+
+- `deploy/`: Terraform (t3.micro, EIP, SG, cloud-init with Docker + 2 GB swap), Caddy + prod compose,
+  `deploy.sh`. Not applied yet: the AWS account is still being verified (CloudShell and EC2 refuse).
+- GitHub App auth: `app/github_app.py` (JWT -> installation token, cached), `installation_id` parsed
+  from webhooks, `review_job.github_token` picks App mode or the personal token.
+  New dependency: `pyjwt[crypto]` (RS256 signing). Tests: 145 passed (9 new in test_github_app.py).
+- To do: create the GitHub App (webhook URL = terraform `webhook_url` output, permissions Pull requests
+  read/write + Contents read, event Pull request), `terraform apply`, `deploy.sh`, README rewrite.
 
 ## Live test + hybrid comment fix (2026-12-08)
 

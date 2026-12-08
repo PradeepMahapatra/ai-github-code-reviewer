@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.diff_processor import process_pull_request_diff
+from app.github_app import GitHubAppAuthError, app_auth_from_file
 from app.github_client import GitHubApiClient, GitHubApiError, GitHubClientError
 from app.llm_client import GeminiClient, LLMClientError, TokenUsage
 from app.llm_review import LLMReviewError
@@ -33,7 +34,7 @@ def process_review(event: PullRequestEvent, review_id: int, settings: Settings) 
     started = time.monotonic()
     llm: GeminiClient | None = None
     try:
-        with GitHubApiClient(token=_secret(settings.github_token)) as github:
+        with GitHubApiClient(token=github_token(event, settings)) as github:
             review_input = retrieve_pull_request_review_input(event, github)
             if review_input.head_commit_sha != event.head_commit_sha:
                 # A newer push has its own webhook; this commit's comments would be outdated.
@@ -95,6 +96,16 @@ def process_review(event: PullRequestEvent, review_id: int, settings: Settings) 
         metrics.latency_ms,
         metrics.estimated_cost_usd,
     )
+
+
+def github_token(event: PullRequestEvent, settings: Settings) -> str | None:
+    """The installation token in GitHub App mode, else the personal GITHUB_TOKEN."""
+    if settings.github_app_id and settings.github_app_private_key_path:
+        if event.installation_id is None:
+            raise GitHubAppAuthError("webhook has no installation id; is it from the GitHub App?")
+        auth = app_auth_from_file(settings.github_app_id, settings.github_app_private_key_path)
+        return auth.installation_token(event.installation_id)
+    return _secret(settings.github_token)
 
 
 def usage_metrics(llm: GeminiClient | None, settings: Settings) -> dict[str, int | float]:
