@@ -35,3 +35,10 @@ build/
 *.swp
 *.swo
 .DS_Store
+
+# Deployment
+!deploy/.env.production.example
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

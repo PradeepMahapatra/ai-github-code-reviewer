@@ -1,0 +1,30 @@
+# Production stack. deploy/deploy.sh copies this to /opt/reviewer/docker-compose.yml.
+services:
+  app:
+    image: ghcr.io/pradeepmahapatra/ai-github-code-reviewer:latest
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/reviews.db
+    volumes:
+      - ./semgrep_rules:/app/semgrep_rules:ro
+      - reviews-data:/data
+    restart: unless-stopped
+    # No published port: only Caddy reaches the app.
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  reviews-data:
+  caddy-data:
